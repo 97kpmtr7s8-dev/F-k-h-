@@ -1,0 +1,6 @@
+{
+  "name": "Mîzân — İslam Fıkhı Araştırmaları",
+  "description": "Dört mezhep ekseninde mukayeseli fıkıh meseleleri, fıkıh usûlü delil hiyerarşisi, Mecelle küllî kaideleri, klasik fıkıh literatürü ve kişisel araştırma defteri sunan ilmî araştırma arşivi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
