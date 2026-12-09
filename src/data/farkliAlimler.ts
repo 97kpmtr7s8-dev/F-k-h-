@@ -1,8 +1,12 @@
 import type { IndependentScholar } from '../types/fiqh';
 import { IBN_HAZM_EK_GORUSLER } from './ibnHazmEkGorusler';
 import { IBN_HAZM_EK_GORUSLER_2 } from './ibnHazmEkGorusler2';
+import { IBN_HAZM_EK_GORUSLER_3 } from './ibnHazmEkGorusler3';
+import { IBN_HAZM_EK_GORUSLER_4 } from './ibnHazmEkGorusler4';
 import { IBN_TEYMIYYE_EK_GORUSLER } from './ibnTeymiyyeEkGorusler';
 import { IBN_TEYMIYYE_EK_GORUSLER_2 } from './ibnTeymiyyeEkGorusler2';
+import { IBN_TEYMIYYE_EK_GORUSLER_3 } from './ibnTeymiyyeEkGorusler3';
+import { IBN_TEYMIYYE_EK_GORUSLER_4 } from './ibnTeymiyyeEkGorusler4';
 
 export const INDEPENDENT_SCHOLARS: IndependentScholar[] = [
   {
@@ -130,6 +134,8 @@ export const INDEPENDENT_SCHOLARS: IndependentScholar[] = [
       },
       ...IBN_HAZM_EK_GORUSLER,
       ...IBN_HAZM_EK_GORUSLER_2,
+      ...IBN_HAZM_EK_GORUSLER_3,
+      ...IBN_HAZM_EK_GORUSLER_4,
     ],
   },
   {
@@ -263,6 +269,8 @@ export const INDEPENDENT_SCHOLARS: IndependentScholar[] = [
       },
       ...IBN_TEYMIYYE_EK_GORUSLER,
       ...IBN_TEYMIYYE_EK_GORUSLER_2,
+      ...IBN_TEYMIYYE_EK_GORUSLER_3,
+      ...IBN_TEYMIYYE_EK_GORUSLER_4,
     ],
   },
 ];

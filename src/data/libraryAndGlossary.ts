@@ -1,4 +1,5 @@
 import type { ClassicalWork, GlossaryTerm } from '../types/fiqh';
+import { PRIMARY_FOUNDATIONAL_WORKS } from './primarySourcesCatalog';
 
 export const CLASSICAL_WORKS: ClassicalWork[] = [
   {
@@ -748,13 +749,21 @@ export const CLASSICAL_WORKS: ClassicalWork[] = [
     title: 'el-Kitâbü’l-Musannef fi’l-Ehâdîs ve’l-Âsâr',
     author: 'Ebû Bekir Abdullah b. Muhammed b. Ebî Şeybe el-Kûfî',
     era: 'Klasik',
+    sourceCategory: 'Temel Hadis Kaynakları',
+    subCategory: 'Musannef · Sahâbe & Tâbiûn Âsârı',
     deathHijri: 235,
     deathMiladi: 849,
     centuryHijri: '3. Asır (H.)',
     language: 'Arapça',
-    madhhab: 'Mukayeseli / Çağdaş',
-    genre: 'Fıkıh Metni',
-    topics: ['Genel Fıkıh & İbadet', 'Muamelat & İslam İktisadı', 'Aile Hukuku', 'Mukayeseli Fıkıh'],
+    madhhab: 'Hadis / Sünnet',
+    genre: 'Hadis Külliyatı / Sünen',
+    topics: [
+      'Hadis & Sünnet Delilleri',
+      'Genel Fıkıh & İbadet',
+      'Muamelat & İslam İktisadı',
+      'Aile Hukuku',
+      'Mukayeseli Fıkıh',
+    ],
     volumes: '7 Cilt (thk. Kemâl Yûsuf el-Hût)',
     significance:
       'Sahâbe kavilleri (mevkûfât) ve Tâbiûn fetvalarının (maktûât) fıkıh bablarına göre derlendiği en kapsamlı erken dönem âsâr ansiklopedisidir. Yaklaşık 38.000 rivayetle dört mezhebin teşekkül öncesi fıkhî mirasını isnadlarıyla korur.',
@@ -765,6 +774,7 @@ export const CLASSICAL_WORKS: ClassicalWork[] = [
     shamelaUrl: 'https://shamela.ws/book/9944',
     shamelaLabel: 'Shamela.ws · el-Musannef (#9944)',
   },
+  ...PRIMARY_FOUNDATIONAL_WORKS,
 ];
 
 export const FIQH_GLOSSARY: GlossaryTerm[] = [

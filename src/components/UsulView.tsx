@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { GitBranch, Shuffle } from 'lucide-react';
+import type { ComparativeTopicId } from '../data/comparativeResearchFramework';
 import type { ContemporaryCaseId } from '../data/contemporaryFiqhModel';
 import { MADHHAB_META } from '../data/meseleler';
 import { HUKUM_TAXONOMY, USUL_SOURCES } from '../data/usulAndKaideler';
 import type { FiqhMesele, MadhhabId, UsulAcceptance } from '../types/fiqh';
+import { ComparativeResearchFramework } from './ComparativeResearchFramework';
 import { ContemporaryFiqhFramework } from './ContemporaryFiqhFramework';
 import { DigitalFiqhMethodology } from './DigitalFiqhMethodology';
 import { EditorialImage } from './EditorialImage';
@@ -11,7 +13,13 @@ import { GlossaryText } from './GlossaryText';
 import { MethodologyStudyGuide } from './MethodologyStudyGuide';
 import { UsulBilgiSinamaPanel } from './UsulBilgiSinamaPanel';
 
-export type UsulSubTab = 'model' | 'rehber' | 'dijital' | 'edille' | 'sinama';
+export type UsulSubTab =
+  | 'karsilastirma'
+  | 'model'
+  | 'rehber'
+  | 'dijital'
+  | 'edille'
+  | 'sinama';
 
 const USUL_SOURCES_IN_MODEL = new Set([
   'kiyas',
@@ -40,8 +48,10 @@ interface UsulViewProps {
   initialSourceId?: string | null;
   initialSubTab?: UsulSubTab | null;
   initialCaseId?: ContemporaryCaseId | null;
+  initialComparativeTopicId?: ComparativeTopicId | null;
   onOpenKaide?: (kaideId: string) => void;
   onOpenMesele?: (mesele: FiqhMesele) => void;
+  onOpenSahabe?: (sahabeId: string) => void;
   onSaveOutlineToDefterim?: (title: string, content: string) => void;
 }
 
@@ -49,12 +59,14 @@ export function UsulView({
   initialSourceId,
   initialSubTab,
   initialCaseId,
+  initialComparativeTopicId,
   onOpenKaide,
   onOpenMesele,
+  onOpenSahabe,
   onSaveOutlineToDefterim,
 }: UsulViewProps) {
   const [subTab, setSubTab] = useState<UsulSubTab>(
-    initialSourceId ? 'edille' : initialSubTab ?? 'model',
+    initialSourceId ? 'edille' : initialSubTab ?? 'karsilastirma',
   );
   const [selectedSourceId, setSelectedSourceId] = useState<string>(
     initialSourceId ?? USUL_SOURCES[0].id,
@@ -88,15 +100,15 @@ export function UsulView({
         <div className="lg:col-span-6 space-y-5">
           <div>
             <p className="text-xs font-medium text-[#57534E] mb-3">
-              Fıkıh Usûlü Metodolojisi · Çağdaş Analiz Modeli, Çalışma Rehberi ve Edille-i Şer’iyye
+              Fıkıh Usûlü Metodolojisi · Karşılaştırmalı Çerçeve, Çağdaş Analiz ve Edille-i Şer’iyye
             </p>
             <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-[#1C1917] leading-[1.1] headline-balance">
               Akademik Fıkıh Metodolojisi ve İstinbat Rehberi
             </h1>
             <p className="mt-4 text-base text-[#44403C] leading-relaxed max-w-xl">
-              Kripto varlıklar, biyoetik, yapay zekâ ve modern ekonomi meselelerinde klasik usûlün
-              (kıyâs, maslahat, sahih örf, istihsan) nasıl uygulandığını gösteren interaktif analiz
-              modelini ve dört mezhebin delil hiyerarşisini inceleyin.
+              Klasik fıkıh kaynaklarını güncel meselelerle karşılaştırmalı inceleyin; tarihsel
+              gelişim izleğini ve interaktif analiz şablonunu kullanarak kendi mukayeseli araştırma
+              raporunuzu oluşturun.
             </p>
           </div>
 
@@ -105,6 +117,19 @@ export function UsulView({
             aria-label="Usûl ve metodoloji alt bölümü"
             className="flex flex-wrap items-center gap-1 p-1 bg-[#F1EDE4] border border-[#E3DDD1] rounded-md w-fit max-w-full"
           >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === 'karsilastirma'}
+              onClick={() => setSubTab('karsilastirma')}
+              className={`px-3 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                subTab === 'karsilastirma'
+                  ? 'bg-white text-[#14532D] font-semibold shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              Karşılaştırmalı Çerçeve
+            </button>
             <button
               type="button"
               role="tab"
@@ -184,7 +209,20 @@ export function UsulView({
         </div>
       </section>
 
-      {subTab === 'model' ? (
+      {subTab === 'karsilastirma' ? (
+        <ComparativeResearchFramework
+          initialTopicId={initialComparativeTopicId}
+          onSelectUsulSource={(id) => {
+            setSelectedSourceId(id);
+            setSubTab('edille');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenKaide={onOpenKaide}
+          onOpenMesele={onOpenMesele}
+          onOpenSahabe={onOpenSahabe}
+          onSaveOutlineToDefterim={onSaveOutlineToDefterim}
+        />
+      ) : subTab === 'model' ? (
         <ContemporaryFiqhFramework
           initialCaseId={initialCaseId}
           onSelectUsulSource={(id) => {

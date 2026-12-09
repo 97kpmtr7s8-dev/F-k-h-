@@ -20,6 +20,7 @@ const DOMAIN_FILTERS: ('Tümü' | FiqhDomain)[] = [
   'İbadet',
   'Muamelat',
   'Aile Hukuku',
+  'Miras Hukuku',
   'Usûl & Metodoloji',
   'Güncel Meseleler',
 ];

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowRight,
   Bookmark,
   BookmarkCheck,
@@ -9,6 +10,7 @@ import {
   Search,
 } from 'lucide-react';
 import { FIQH_MESELELER, MADHHAB_META } from '../data/meseleler';
+import { MULTI_SCHOOL_ISSUES } from '../data/mezhepKarsilastirma';
 import { INDEPENDENT_SCHOLARS } from '../data/farkliAlimler';
 import { MEZHEP_ICI_IHTILAFLAR } from '../data/mezhepIciIhtilaflar';
 import { CLASSICAL_WORKS } from '../data/libraryAndGlossary';
@@ -19,6 +21,7 @@ import { EditorialImage } from './EditorialImage';
 import { FarkliAlimlerView } from './FarkliAlimlerView';
 import { FikhiKavramHaritasi } from './FikhiKavramHaritasi';
 import { MezhepIciView } from './MezhepIciView';
+import { MezhepKarsilastirmaView } from './MezhepKarsilastirmaView';
 import { MukayeseliIhtilafHaritasi } from './MukayeseliIhtilafHaritasi';
 
 interface MeselelerViewProps {
@@ -26,11 +29,19 @@ interface MeselelerViewProps {
   catalogTab: CatalogTab;
   highlightedIntraId?: string | null;
   highlightedScholarOpinionId?: string | null;
+  highlightedComparisonIssueId?: string | null;
   onCatalogTabChange: (tab: CatalogTab) => void;
   onSelectMesele: (mesele: FiqhMesele) => void;
   onOpenMeseleInIstisare: (mesele: FiqhMesele) => void;
   onToggleBookmark: (id: string) => void;
   onNavigateSection: (section: NavSection) => void;
+  onSaveComparisonNote?: (
+    title: string,
+    domain: FiqhDomain | 'Genel Not',
+    citationRef: string,
+    content: string,
+  ) => void;
+  onOpenComparativeFramework?: () => void;
   onOpenContemporaryModel?: () => void;
   onOpenIntraDispute?: (disputeId: string) => void;
   onOpenKaide?: (kaideId: string) => void;
@@ -55,11 +66,14 @@ export function MeselelerView({
   catalogTab,
   highlightedIntraId,
   highlightedScholarOpinionId,
+  highlightedComparisonIssueId,
   onCatalogTabChange,
   onSelectMesele,
   onOpenMeseleInIstisare,
   onToggleBookmark,
   onNavigateSection,
+  onSaveComparisonNote,
+  onOpenComparativeFramework,
   onOpenContemporaryModel,
   onOpenIntraDispute,
   onOpenKaide,
@@ -196,6 +210,18 @@ export function MeselelerView({
 
               <button
                 type="button"
+                onClick={() => {
+                  onCatalogTabChange('mezhep-karsilastir');
+                  scrollToCatalog();
+                }}
+                className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-[#1C1917] bg-white border border-[#D6CEBE] hover:border-[#14532D] hover:text-[#14532D] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+                <span>Mezhep Karşılaştırma (8 Ekol)</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => onOpenMeseleInIstisare(leadStudy ?? FIQH_MESELELER[0])}
                 className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-white bg-[#1E3A5F] hover:bg-[#162D4B] rounded-md transition-colors cursor-pointer whitespace-nowrap"
               >
@@ -213,6 +239,16 @@ export function MeselelerView({
               >
                 Fürûât (20 Kitâb)
               </button>
+
+              {onOpenComparativeFramework && (
+                <button
+                  type="button"
+                  onClick={onOpenComparativeFramework}
+                  className="text-sm font-medium text-[#14532D] hover:text-[#0F3F22] underline underline-offset-4 decoration-[#14532D]/40 hover:decoration-[#14532D] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Karşılaştırmalı Çerçeve
+                </button>
+              )}
 
               {onOpenContemporaryModel && (
                 <button
@@ -306,20 +342,24 @@ export function MeselelerView({
             <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1C1917]">
               {catalogTab === 'mukayese'
                 ? 'Mukayeseli Fıkıh Meseleleri'
-                : catalogTab === 'mezhep-ici'
-                  ? 'Mezhep İçi İhtilaflı Hususlar'
-                  : catalogTab === 'kavram-haritasi'
-                    ? 'Fıkhî Kavram ve İlişki Haritası'
-                    : 'Farklı Düşünen Âlimler'}
+                : catalogTab === 'mezhep-karsilastir'
+                  ? 'Mezhep Karşılaştırma Masası'
+                  : catalogTab === 'mezhep-ici'
+                    ? 'Mezhep İçi İhtilaflı Hususlar'
+                    : catalogTab === 'kavram-haritasi'
+                      ? 'Fıkhî Kavram ve İlişki Haritası'
+                      : 'Farklı Düşünen Âlimler'}
             </h2>
             <p className="mt-1.5 text-sm text-[#57534E]">
               {catalogTab === 'mukayese'
                 ? 'Bir mesele seçerek dört mezhebin delil ve istidlâl tablosunu yan yana inceleyin.'
-                : catalogTab === 'mezhep-ici'
-                  ? 'Aynı mezhep içindeki müçtehitler, dönemler (Kadîm–Cedîd) ve rivayetler arasındaki ihtilaflar ile müftâ bih tercihler.'
-                  : catalogTab === 'kavram-haritasi'
-                    ? 'Meseleler arasındaki delil paydaşlığı, sebep/illet benzerliği, ortak Mecelle kaidesi ve kavramsal kesişim ağını etkileşimli inceleyin.'
-                    : 'Dört mezhep cumhurundan usûl ve furû bakımından ayrışan müstakil müçtehitler: İbn Hazm ve İbn Teymiyye’nin münferid içtihatları.'}
+                : catalogTab === 'mezhep-karsilastir'
+                  ? 'Dört Sünnî Mezhep (Hanefî, Şâfiî, Mâlikî, Hanbelî) ile Zâhirî, Ca’ferî, Zeydî ve İbâzî ekollerinin hükümlerini yan yana kıyaslayın.'
+                  : catalogTab === 'mezhep-ici'
+                    ? 'Aynı mezhep içindeki müçtehitler, dönemler (Kadîm–Cedîd) ve rivayetler arasındaki ihtilaflar ile müftâ bih tercihler.'
+                    : catalogTab === 'kavram-haritasi'
+                      ? 'Meseleler arasındaki delil paydaşlığı, sebep/illet benzerliği, ortak Mecelle kaidesi ve kavramsal kesişim ağını etkileşimli inceleyin.'
+                      : 'Dört mezhep cumhurundan usûl ve furû bakımından ayrışan müstakil müçtehitler: İbn Hazm ve İbn Teymiyye’nin münferid içtihatları.'}
             </p>
           </div>
 
@@ -340,6 +380,19 @@ export function MeselelerView({
               }`}
             >
               Mezhepler Arası ({FIQH_MESELELER.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={catalogTab === 'mezhep-karsilastir'}
+              onClick={() => onCatalogTabChange('mezhep-karsilastir')}
+              className={`px-3.5 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                catalogTab === 'mezhep-karsilastir'
+                  ? 'bg-white text-[#1C1917] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              Mezhep Karşılaştır (8 Ekol · {MULTI_SCHOOL_ISSUES.length})
             </button>
             <button
               type="button"
@@ -384,7 +437,9 @@ export function MeselelerView({
         </div>
 
         {/* Unified Ekol Filtreleme Panel (Hanefî, Mâlikî, Şâfiî, Hanbelî) */}
-        {catalogTab !== 'farkli-alimler' && catalogTab !== 'kavram-haritasi' && (
+        {catalogTab !== 'farkli-alimler' &&
+          catalogTab !== 'kavram-haritasi' &&
+          catalogTab !== 'mezhep-karsilastir' && (
           <div
             role="region"
             aria-label="Ekol Filtreleme Paneli"
@@ -472,7 +527,16 @@ export function MeselelerView({
           </div>
         )}
 
-        {catalogTab === 'farkli-alimler' ? (
+        {catalogTab === 'mezhep-karsilastir' ? (
+          <div className="pt-6">
+            <MezhepKarsilastirmaView
+              initialIssueId={highlightedComparisonIssueId}
+              onOpenMesele={onSelectMesele}
+              onOpenMeseleInIstisare={onOpenMeseleInIstisare}
+              onSaveComparisonNote={onSaveComparisonNote}
+            />
+          </div>
+        ) : catalogTab === 'farkli-alimler' ? (
           <div className="pt-6">
             <FarkliAlimlerView highlightedOpinionId={highlightedScholarOpinionId} />
           </div>

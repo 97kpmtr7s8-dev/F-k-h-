@@ -6,6 +6,12 @@ import { MESELELER_IBADET_EK } from './meselelerIbadetEk';
 import { MESELELER_MIRAS_EK } from './meselelerMirasEk';
 import { MESELELER_MUAMELAT_EK } from './meselelerMuamelatEk';
 import { MESELELER_USUL_GUNCEL_EK } from './meselelerUsulGuncelEk';
+import { MESELELER_IBADET_200 } from './meselelerIbadet200';
+import { MESELELER_MUAMELAT_200 } from './meselelerMuamelat200';
+import { MESELELER_AILE_200 } from './meselelerAile200';
+import { MESELELER_MIRAS_200 } from './meselelerMiras200';
+import { MESELELER_USUL_200 } from './meselelerUsul200';
+import { MESELELER_GUNCEL_200 } from './meselelerGuncel200';
 
 export const MADHHAB_META: Record<
   MadhhabId,
@@ -1007,4 +1013,10 @@ export const FIQH_MESELELER: FiqhMesele[] = [
   ...MESELELER_AILE_EK,
   ...MESELELER_MIRAS_EK,
   ...MESELELER_USUL_GUNCEL_EK,
+  ...MESELELER_IBADET_200,
+  ...MESELELER_MUAMELAT_200,
+  ...MESELELER_AILE_200,
+  ...MESELELER_MIRAS_200,
+  ...MESELELER_USUL_200,
+  ...MESELELER_GUNCEL_200,
 ];

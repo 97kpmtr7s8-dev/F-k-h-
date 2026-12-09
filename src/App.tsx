@@ -12,6 +12,7 @@ import { SahabeGorusleriView } from './components/SahabeGorusleriView';
 import { TabiinView } from './components/TabiinView';
 import { TopBar } from './components/TopBar';
 import { UsulView, type UsulSubTab } from './components/UsulView';
+import type { ComparativeTopicId } from './data/comparativeResearchFramework';
 import type { ContemporaryCaseId } from './data/contemporaryFiqhModel';
 import { FIQH_MESELELER } from './data/meseleler';
 import type { CatalogTab, FiqhMesele, NavSection, ResearchNote } from './types/fiqh';
@@ -62,11 +63,16 @@ export default function App() {
   const [highlightedScholarOpinionId, setHighlightedScholarOpinionId] = useState<string | null>(
     null,
   );
+  const [highlightedComparisonIssueId, setHighlightedComparisonIssueId] = useState<string | null>(
+    null,
+  );
   const [selectedKaideId, setSelectedKaideId] = useState<string | null>(null);
   const [selectedUsulSourceId, setSelectedUsulSourceId] = useState<string | null>(null);
   const [selectedUsulSubTab, setSelectedUsulSubTab] = useState<UsulSubTab | null>(null);
   const [selectedContemporaryCaseId, setSelectedContemporaryCaseId] =
     useState<ContemporaryCaseId | null>(null);
+  const [selectedComparativeTopicId, setSelectedComparativeTopicId] =
+    useState<ComparativeTopicId | null>(null);
   const [selectedFuruatKitabId, setSelectedFuruatKitabId] = useState<string | null>(null);
   const [selectedSahabeId, setSelectedSahabeId] = useState<string | null>(null);
   const [selectedSahabeOpinionId, setSelectedSahabeOpinionId] = useState<string | null>(null);
@@ -156,6 +162,7 @@ export default function App() {
       setSelectedUsulSourceId(null);
       setSelectedUsulSubTab(null);
       setSelectedContemporaryCaseId(null);
+      setSelectedComparativeTopicId(null);
     }
     if (section !== 'furuat') {
       setSelectedFuruatKitabId(null);
@@ -188,6 +195,15 @@ export default function App() {
     setSelectedMesele(null);
     setIstisareModeActive(false);
     setSelectedKaynaklarSubTab('tarih');
+    setSelectedTermId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenLibrarySchema = () => {
+    setActiveSection('kaynaklar');
+    setSelectedMesele(null);
+    setIstisareModeActive(false);
+    setSelectedKaynaklarSubTab('sema');
     setSelectedTermId(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -228,6 +244,15 @@ export default function App() {
     setScrollToCatalogSignal((n) => n + 1);
   };
 
+  const handleOpenMezhepKarsilastir = (issueId?: string) => {
+    setSelectedMesele(null);
+    setIstisareModeActive(false);
+    setActiveSection('meseleler');
+    setCatalogTab('mezhep-karsilastir');
+    setHighlightedComparisonIssueId(issueId ?? null);
+    setScrollToCatalogSignal((n) => n + 1);
+  };
+
   const handleOpenIntraDispute = (disputeId: string) => {
     setSelectedMesele(null);
     setActiveSection('meseleler');
@@ -262,8 +287,19 @@ export default function App() {
   const handleOpenContemporaryModel = (caseId?: ContemporaryCaseId) => {
     setSelectedMesele(null);
     setSelectedUsulSourceId(null);
+    setSelectedComparativeTopicId(null);
     setSelectedContemporaryCaseId(caseId ?? null);
     setSelectedUsulSubTab('model');
+    setActiveSection('usul');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenComparativeFramework = (topicId?: ComparativeTopicId) => {
+    setSelectedMesele(null);
+    setSelectedUsulSourceId(null);
+    setSelectedContemporaryCaseId(null);
+    setSelectedComparativeTopicId(topicId ?? null);
+    setSelectedUsulSubTab('karsilastirma');
     setActiveSection('usul');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -390,15 +426,26 @@ export default function App() {
               catalogTab={catalogTab}
               highlightedIntraId={highlightedIntraId}
               highlightedScholarOpinionId={highlightedScholarOpinionId}
+              highlightedComparisonIssueId={highlightedComparisonIssueId}
               onCatalogTabChange={(tab) => {
                 setCatalogTab(tab);
                 if (tab !== 'mezhep-ici') setHighlightedIntraId(null);
                 if (tab !== 'farkli-alimler') setHighlightedScholarOpinionId(null);
+                if (tab !== 'mezhep-karsilastir') setHighlightedComparisonIssueId(null);
               }}
               onSelectMesele={handleOpenMesele}
               onOpenMeseleInIstisare={handleOpenIstisareMode}
               onToggleBookmark={handleToggleMeseleBookmark}
               onNavigateSection={handleSelectSection}
+              onSaveComparisonNote={(title, domain, citationRef, content) =>
+                handleAddNote({
+                  title,
+                  domain,
+                  citationRef,
+                  content,
+                })
+              }
+              onOpenComparativeFramework={() => handleOpenComparativeFramework()}
               onOpenContemporaryModel={() => handleOpenContemporaryModel()}
               onOpenIntraDispute={handleOpenIntraDispute}
               onOpenKaide={handleOpenKaide}
@@ -484,17 +531,21 @@ export default function App() {
             initialSourceId={selectedUsulSourceId}
             initialSubTab={selectedUsulSubTab}
             initialCaseId={selectedContemporaryCaseId}
+            initialComparativeTopicId={selectedComparativeTopicId}
             onOpenKaide={handleOpenKaide}
             onOpenMesele={handleOpenMesele}
+            onOpenSahabe={(sahabeId) => handleOpenSahabeOpinion(sahabeId)}
             onSaveOutlineToDefterim={(title, content) => {
               const lower = title.toLocaleLowerCase('tr');
-              const citationRef = lower.includes('sınama')
-                ? 'Mîzân · Usûl Bilgi Sınama (Edille-i Şer’iyye ve Kıyas)'
-                : lower.includes('çağdaş')
-                  ? 'Mîzân · Çağdaş Nevâzil ve Klasik Usûl Uygulama Modeli'
-                  : lower.includes('dijital')
-                    ? 'Mîzân · 5 Adımlı Dijital Fıkıh Analiz Metodolojisi'
-                    : 'Mîzân · 8 Aşamalı Akademik Fıkıh Araştırma Rehberi';
+              const citationRef = lower.includes('karşılaştırmalı')
+                ? 'Mîzân · Klasik–Güncel Karşılaştırmalı Fıkıh Araştırma Çerçevesi'
+                : lower.includes('sınama')
+                  ? 'Mîzân · Usûl Bilgi Sınama (Edille-i Şer’iyye ve Kıyas)'
+                  : lower.includes('çağdaş')
+                    ? 'Mîzân · Çağdaş Nevâzil ve Klasik Usûl Uygulama Modeli'
+                    : lower.includes('dijital')
+                      ? 'Mîzân · 5 Adımlı Dijital Fıkıh Analiz Metodolojisi'
+                      : 'Mîzân · 8 Aşamalı Akademik Fıkıh Araştırma Rehberi';
               handleAddNote({
                 title,
                 domain: 'Usûl & Metodoloji',
@@ -644,10 +695,13 @@ export default function App() {
         onSelectTabiinOpinion={handleOpenTabiinOpinion}
         onSelectKaide={handleOpenKaide}
         onOpenIstisareMode={() => handleOpenIstisareMode()}
+        onOpenMezhepKarsilastir={handleOpenMezhepKarsilastir}
         onOpenIhtilafHaritasi={handleOpenIhtilafHaritasi}
         onOpenKavramHaritasi={handleOpenKavramHaritasi}
         onOpenHijriConverter={handleOpenHijriConverter}
+        onOpenLibrarySchema={handleOpenLibrarySchema}
         onOpenTerimlerSozlugu={handleOpenTerimlerSozlugu}
+        onOpenComparativeFramework={handleOpenComparativeFramework}
         onOpenContemporaryModel={handleOpenContemporaryModel}
         onOpenDigitalMethodology={handleOpenDigitalMethodology}
         onOpenUsulQuiz={handleOpenUsulQuiz}

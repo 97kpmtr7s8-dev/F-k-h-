@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { CLASSICAL_WORKS } from '../data/libraryAndGlossary';
+import { resolveSourceCategory } from '../data/primarySourcesCatalog';
 import { FURUAT_KITABLARI } from '../data/furuatData';
 import { INDEPENDENT_SCHOLARS } from '../data/farkliAlimler';
 import { FIQH_MESELELER } from '../data/meseleler';
+import {
+  COMPARATIVE_TOPIC_DOSSIERS,
+  type ComparativeTopicId,
+} from '../data/comparativeResearchFramework';
 import {
   CONTEMPORARY_CASE_MODELS,
   type ContemporaryCaseId,
@@ -17,6 +22,11 @@ import {
   USUL_METHODOLOGY_PRINCIPLES,
 } from '../data/methodologyGuide';
 import { MEZHEP_ICI_IHTILAFLAR } from '../data/mezhepIciIhtilaflar';
+import {
+  EXTENDED_MADHHAB_META,
+  EXTENDED_MADHHAB_ORDER,
+  MULTI_SCHOOL_ISSUES,
+} from '../data/mezhepKarsilastirma';
 import { SAHABE_PROFILES } from '../data/sahabeGorusleri';
 import { TABIIN_DEBATES, TABIIN_PROFILES } from '../data/tabiinFikhi';
 import { SCHOLARLY_GLOSSARY } from '../data/scholarlyTerms';
@@ -34,10 +44,13 @@ interface QuickSearchModalProps {
   onSelectTabiinOpinion?: (tabiinId: string, opinionId?: string) => void;
   onSelectKaide: (kaideId: string) => void;
   onOpenIstisareMode?: () => void;
+  onOpenMezhepKarsilastir?: (issueId?: string) => void;
   onOpenIhtilafHaritasi?: () => void;
   onOpenKavramHaritasi?: () => void;
   onOpenHijriConverter?: () => void;
+  onOpenLibrarySchema?: () => void;
   onOpenTerimlerSozlugu?: (termId?: string) => void;
+  onOpenComparativeFramework?: (topicId?: ComparativeTopicId) => void;
   onOpenContemporaryModel?: (caseId?: ContemporaryCaseId) => void;
   onOpenDigitalMethodology?: () => void;
   onOpenUsulQuiz?: () => void;
@@ -47,9 +60,12 @@ interface QuickSearchModalProps {
 interface SearchHit {
   id: string;
   category:
+    | 'Mezhep Karşılaştırma'
     | 'Fıkhî Kavram Haritası'
     | 'Mukayeseli İhtilaf Haritası'
+    | 'Veritabanı Şeması'
     | 'Tarih Dönüştürücü'
+    | 'Karşılaştırmalı Çerçeve'
     | 'Çağdaş Analiz Modeli'
     | 'Usûl Bilgi Sınama'
     | 'İstişare Modu'
@@ -81,10 +97,13 @@ export function QuickSearchModal({
   onSelectTabiinOpinion,
   onSelectKaide,
   onOpenIstisareMode,
+  onOpenMezhepKarsilastir,
   onOpenIhtilafHaritasi,
   onOpenKavramHaritasi,
   onOpenHijriConverter,
+  onOpenLibrarySchema,
   onOpenTerimlerSozlugu,
+  onOpenComparativeFramework,
   onOpenContemporaryModel,
   onOpenDigitalMethodology,
   onOpenUsulQuiz,
@@ -110,6 +129,68 @@ export function QuickSearchModal({
   const results = useMemo<SearchHit[]>(() => {
     const q = query.trim().toLocaleLowerCase('tr');
     const hits: SearchHit[] = [];
+
+    if (
+      onOpenMezhepKarsilastir &&
+      (!q ||
+        'mezhep karşılaştırma'.includes(q) ||
+        'mezhep karsilastirma'.includes(q) ||
+        'dört mezhep'.includes(q) ||
+        'dort mezhep'.includes(q) ||
+        '8 mezhep'.includes(q) ||
+        'hanefi'.includes(q) ||
+        'hanefî'.includes(q) ||
+        'safii'.includes(q) ||
+        'şâfiî'.includes(q) ||
+        'maliki'.includes(q) ||
+        'mâlikî'.includes(q) ||
+        'hanbeli'.includes(q) ||
+        'hanbelî'.includes(q) ||
+        'zahiri'.includes(q) ||
+        'zâhirî'.includes(q) ||
+        'caferi'.includes(q) ||
+        'ca’ferî'.includes(q) ||
+        'zeydi'.includes(q) ||
+        'zeydî'.includes(q) ||
+        'ibazi'.includes(q) ||
+        'ibâzî'.includes(q))
+    ) {
+      hits.push({
+        id: 'mezhep-karsilastir-shortcut',
+        category: 'Mezhep Karşılaştırma',
+        title: `Mezhep Karşılaştırma Masası · 8 Mezhep (${MULTI_SCHOOL_ISSUES.length} Mesele) ve 200 Mesele Matrisi`,
+        subtitle:
+          'Hanefî, Şâfiî, Mâlikî, Hanbelî, Zâhirî, Ca’ferî, Zeydî ve İbâzî ekollerini tablo, kart ve ikili kıyas modunda inceleyin.',
+        onSelect: () => {
+          onOpenMezhepKarsilastir();
+          onClose();
+        },
+      });
+    }
+
+    if (onOpenMezhepKarsilastir && q) {
+      for (const issue of MULTI_SCHOOL_ISSUES) {
+        const schoolHay = EXTENDED_MADHHAB_ORDER.map(
+          (sId) => `${EXTENDED_MADHHAB_META[sId].name} ${issue.schools[sId].ruling}`,
+        ).join(' ');
+        const hay =
+          `${issue.code} ${issue.title} ${issue.domain} ${issue.corePivot} ${schoolHay}`.toLocaleLowerCase(
+            'tr',
+          );
+        if (hay.includes(q)) {
+          hits.push({
+            id: `mzk-${issue.id}`,
+            category: 'Mezhep Karşılaştırma',
+            title: `${issue.code} · ${issue.title} (8 Mezhep)`,
+            subtitle: `${issue.domain} — ${issue.corePivot}`,
+            onSelect: () => {
+              onOpenMezhepKarsilastir(issue.id);
+              onClose();
+            },
+          });
+        }
+      }
+    }
 
     if (
       onOpenKavramHaritasi &&
@@ -168,6 +249,34 @@ export function QuickSearchModal({
     }
 
     if (
+      onOpenLibrarySchema &&
+      (!q ||
+        'veritabanı şeması'.includes(q) ||
+        'veritabani semasi'.includes(q) ||
+        'dijital kütüphane'.includes(q) ||
+        'dijital kutuphane'.includes(q) ||
+        'temel kaynak'.includes(q) ||
+        'kütüb-i sitte'.includes(q) ||
+        'kutub-i sitte'.includes(q) ||
+        'sql'.includes(q) ||
+        'postgres'.includes(q) ||
+        'şema'.includes(q) ||
+        'sema'.includes(q))
+    ) {
+      hits.push({
+        id: 'library-schema-shortcut',
+        category: 'Veritabanı Şeması',
+        title: 'Temel Kaynaklar Veritabanı Şeması ve 5 Katmanlı Dijital Kütüphane',
+        subtitle:
+          'Kur’ân, Kütüb-i Sitte, Fıkıh Usûlü, Fürû ve Çağdaş kaynakları modelleyen 10 tablolu PostgreSQL şeması ve canlı SQL.',
+        onSelect: () => {
+          onOpenLibrarySchema();
+          onClose();
+        },
+      });
+    }
+
+    if (
       onOpenHijriConverter &&
       (!q ||
         'hicri'.includes(q) ||
@@ -193,6 +302,51 @@ export function QuickSearchModal({
           onClose();
         },
       });
+    }
+
+    if (
+      onOpenComparativeFramework &&
+      (!q ||
+        'karşılaştırmalı araştırma çerçevesi'.includes(q) ||
+        'karsilastirmali arastirma cercevesi'.includes(q) ||
+        'şablon'.includes(q) ||
+        'sablon'.includes(q) ||
+        'tarihsel gelişim'.includes(q) ||
+        'tarihsel gelisim'.includes(q) ||
+        'sabit'.includes(q) ||
+        'müteğayyir'.includes(q) ||
+        'klasik güncel'.includes(q) ||
+        'klasik guncel'.includes(q))
+    ) {
+      hits.push({
+        id: 'comparative-framework-shortcut',
+        category: 'Karşılaştırmalı Çerçeve',
+        title: 'Klasik–Güncel Karşılaştırmalı Araştırma Çerçevesi ve Analiz Şablonu',
+        subtitle:
+          '6 aşamalı metodoloji, 6 örnek tarihsel-güncel dosya ve dışa aktarılabilir karşılaştırmalı çalışma şablonu.',
+        onSelect: () => {
+          onOpenComparativeFramework();
+          onClose();
+        },
+      });
+    }
+
+    if (onOpenComparativeFramework && q) {
+      for (const dossier of COMPARATIVE_TOPIC_DOSSIERS) {
+        const hay = `${dossier.code} ${dossier.title} ${dossier.classicalConcept} ${dossier.contemporaryCounterpart} ${dossier.domain}`.toLocaleLowerCase('tr');
+        if (hay.includes(q)) {
+          hits.push({
+            id: `comp-${dossier.id}`,
+            category: 'Karşılaştırmalı Çerçeve',
+            title: `${dossier.code} · ${dossier.title}`,
+            subtitle: `${dossier.classicalConcept} ↔ ${dossier.contemporaryCounterpart}`,
+            onSelect: () => {
+              onOpenComparativeFramework(dossier.id);
+              onClose();
+            },
+          });
+        }
+      }
     }
 
     if (
@@ -553,11 +707,14 @@ export function QuickSearchModal({
       }
 
       for (const w of CLASSICAL_WORKS) {
+        const sourceCat = resolveSourceCategory(w);
         if (
           w.title.toLocaleLowerCase('tr').includes(q) ||
           w.author.toLocaleLowerCase('tr').includes(q) ||
           w.madhhab.toLocaleLowerCase('tr').includes(q) ||
           w.era.toLocaleLowerCase('tr').includes(q) ||
+          sourceCat.toLocaleLowerCase('tr').includes(q) ||
+          (w.subCategory?.toLocaleLowerCase('tr').includes(q) ?? false) ||
           w.topics.some((t) => t.toLocaleLowerCase('tr').includes(q))
         ) {
           const dateLabel =
@@ -572,7 +729,7 @@ export function QuickSearchModal({
             id: `w-${w.id}`,
             category: 'Kütüphane Eseri',
             title: `${w.title} — ${w.author}`,
-            subtitle: `${w.era} · ${w.madhhab} · ${w.genre} · ${dateLabel}`,
+            subtitle: `${sourceCat} · ${w.madhhab} · ${w.genre} · ${dateLabel}`,
             onSelect: () => {
               onNavigateSection('kaynaklar');
               onClose();
@@ -729,10 +886,13 @@ export function QuickSearchModal({
     onClose,
     onNavigateSection,
     onOpenIstisareMode,
+    onOpenMezhepKarsilastir,
     onOpenIhtilafHaritasi,
     onOpenKavramHaritasi,
     onOpenHijriConverter,
+    onOpenLibrarySchema,
     onOpenTerimlerSozlugu,
+    onOpenComparativeFramework,
     onOpenContemporaryModel,
     onOpenDigitalMethodology,
     onOpenUsulQuiz,

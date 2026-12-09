@@ -32,6 +32,8 @@ interface TooltipData {
 }
 
 const MADHHAB_ORDER: MadhhabKey[] = [
+  'Kur’ân / Tefsir',
+  'Hadis / Sünnet',
   'Hanefî',
   'Şâfiî',
   'Mâlikî',
@@ -42,6 +44,8 @@ const MADHHAB_ORDER: MadhhabKey[] = [
 ];
 
 const MADHHAB_COLORS: Record<MadhhabKey, string> = {
+  'Kur’ân / Tefsir': '#3F6212',
+  'Hadis / Sünnet': '#0369A1',
   Hanefî: '#14532D',
   Şâfiî: '#1E3A5F',
   Mâlikî: '#92400E',
@@ -52,7 +56,7 @@ const MADHHAB_COLORS: Record<MadhhabKey, string> = {
 };
 
 const CENTURY_BUCKETS: BucketMeta[] = [
-  { id: 'h-2-3', label: 'H. 2–3. Asır', sublabel: 'M. 8–9. yy · Kuruluş' },
+  { id: 'h-2-3', label: 'H. 1–4. Asır', sublabel: 'M. 7–10. yy · Vahiy, Tedvîn & Kuruluş' },
   { id: 'h-5-6', label: 'H. 5–6. Asır', sublabel: 'M. 11–12. yy · Sistemleşme' },
   { id: 'h-7-8', label: 'H. 7–8. Asır', sublabel: 'M. 13–14. yy · Tahrîr & Makâsıd' },
   { id: 'h-9-11', label: 'H. 9–11. Asır', sublabel: 'M. 15–17. yy · Büyük Şerhler' },
@@ -65,7 +69,7 @@ const ERA_BUCKETS: BucketMeta[] = [
   {
     id: 'klasik',
     label: 'Klasik Dönem',
-    sublabel: 'H. 2–14. Asır · Yazma & Kanunlaştırma',
+    sublabel: 'H. 1–14. Asır · Temel Kaynaklar & Kanunlaştırma',
     eraValue: 'Klasik',
   },
   {
@@ -83,18 +87,21 @@ function resolveCenturyBucket(work: ClassicalWork): string {
     return 'm-20';
   }
   if (work.deathHijri !== undefined) {
-    if (work.deathHijri <= 350) return 'h-2-3';
+    if (work.deathHijri <= 400) return 'h-2-3';
     if (work.deathHijri <= 600) return 'h-5-6';
     if (work.deathHijri <= 800) return 'h-7-8';
     if (work.deathHijri <= 1150) return 'h-9-11';
     return 'h-13-14';
   }
   if (work.deathMiladi !== undefined) {
-    if (work.deathMiladi <= 950) return 'h-2-3';
+    if (work.deathMiladi <= 1010) return 'h-2-3';
     if (work.deathMiladi <= 1200) return 'h-5-6';
     if (work.deathMiladi <= 1400) return 'h-7-8';
     if (work.deathMiladi <= 1700) return 'h-9-11';
     return 'h-13-14';
+  }
+  if (work.centuryHijri.includes('1.') || work.centuryHijri.includes('2.')) {
+    return 'h-2-3';
   }
   return 'h-7-8';
 }
@@ -151,6 +158,8 @@ export function FiqhDistributionChart({
     const bucketMap = new Map<string, Record<MadhhabKey, number>>();
     const worksMap = new Map<string, ClassicalWork[]>();
     const totals: Record<MadhhabKey, number> = {
+      'Kur’ân / Tefsir': 0,
+      'Hadis / Sünnet': 0,
       Hanefî: 0,
       Şâfiî: 0,
       Mâlikî: 0,
@@ -162,6 +171,8 @@ export function FiqhDistributionChart({
 
     for (const b of buckets) {
       bucketMap.set(b.id, {
+        'Kur’ân / Tefsir': 0,
+        'Hadis / Sünnet': 0,
         Hanefî: 0,
         Şâfiî: 0,
         Mâlikî: 0,

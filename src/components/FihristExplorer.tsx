@@ -5,6 +5,8 @@ import type { ClassicalWork, FihristChapter } from '../types/fiqh';
 
 const MADHHAB_FILTERS: ('Tümü' | ClassicalWork['madhhab'])[] = [
   'Tümü',
+  'Kur’ân / Tefsir',
+  'Hadis / Sünnet',
   'Hanefî',
   'Şâfiî',
   'Mâlikî',

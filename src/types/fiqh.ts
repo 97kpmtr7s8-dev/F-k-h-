@@ -120,7 +120,16 @@ export interface MecelleKaide {
 
 export type LibraryEra = 'Klasik' | 'Modern';
 
+export type SourceCategory =
+  | 'Kur’ân & Ahkâm Tefsiri'
+  | 'Temel Hadis Kaynakları'
+  | 'Fıkıh Usûlü Eserleri'
+  | 'Fürû-i Fıkıh & Mezhepler'
+  | 'Kavâid & Çağdaş Araştırmalar';
+
 export type LibraryTopic =
+  | 'Kur’ân & Ahkâm Tefsiri'
+  | 'Hadis & Sünnet Delilleri'
   | 'Genel Fıkıh & İbadet'
   | 'Muamelat & İslam İktisadı'
   | 'Aile Hukuku'
@@ -135,12 +144,16 @@ export interface ClassicalWork {
   title: string;
   author: string;
   era: LibraryEra;
+  sourceCategory?: SourceCategory;
+  subCategory?: string;
   deathHijri?: number;
   deathMiladi?: number;
   publicationYear?: number;
   centuryHijri: string;
   language: 'Arapça' | 'Türkçe' | 'Osmanlıca / Türkçe';
   madhhab:
+    | 'Kur’ân / Tefsir'
+    | 'Hadis / Sünnet'
     | 'Hanefî'
     | 'Şâfiî'
     | 'Mâlikî'
@@ -149,6 +162,8 @@ export interface ClassicalWork {
     | 'Osmanlı Kanunlaştırma'
     | 'Mukayeseli / Çağdaş';
   genre:
+    | 'Mushaf / Ahkâm Tefsiri'
+    | 'Hadis Külliyatı / Sünen'
     | 'Fıkıh Metni'
     | 'Şerh / Mebsût'
     | 'Hâşiye'
@@ -251,7 +266,12 @@ export interface TercihTermGroup {
   }[];
 }
 
-export type CatalogTab = 'mukayese' | 'mezhep-ici' | 'farkli-alimler' | 'kavram-haritasi';
+export type CatalogTab =
+  | 'mukayese'
+  | 'mezhep-karsilastir'
+  | 'mezhep-ici'
+  | 'farkli-alimler'
+  | 'kavram-haritasi';
 
 export interface AlimDistinctOpinion {
   id: string;

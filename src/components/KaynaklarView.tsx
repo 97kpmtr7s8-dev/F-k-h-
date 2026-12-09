@@ -3,8 +3,13 @@ import { Check, Copy, ExternalLink, ListTree, Plus, Search, Trash2, X } from 'lu
 import { CLASSICAL_WORKS } from '../data/libraryAndGlossary';
 import { getWorkFihrist } from '../data/libraryFihrist';
 import { LIBRARY_DB_TABLES, LIBRARY_TOPICS } from '../data/librarySchema';
+import {
+  SOURCE_CATEGORIES,
+  SOURCE_CATEGORY_META,
+  resolveSourceCategory,
+} from '../data/primarySourcesCatalog';
 import { SCHOLARLY_GLOSSARY } from '../data/scholarlyTerms';
-import type { ClassicalWork, LibraryEra, LibraryTopic } from '../types/fiqh';
+import type { ClassicalWork, LibraryEra, LibraryTopic, SourceCategory } from '../types/fiqh';
 import { FiqhDistributionChart } from './FiqhDistributionChart';
 import { LibraryFihristTab, WorkFihristModal } from './FihristExplorer';
 import { HijriGregorianConverter } from './HijriGregorianConverter';
@@ -24,6 +29,8 @@ const ERA_FILTERS: ('Tümü' | LibraryEra)[] = ['Tümü', 'Klasik', 'Modern'];
 
 const MADHHAB_FILTERS: ('Tümü' | ClassicalWork['madhhab'])[] = [
   'Tümü',
+  'Kur’ân / Tefsir',
+  'Hadis / Sünnet',
   'Hanefî',
   'Şâfiî',
   'Mâlikî',
@@ -34,10 +41,12 @@ const MADHHAB_FILTERS: ('Tümü' | ClassicalWork['madhhab'])[] = [
 ];
 
 const GENRE_OPTIONS: ClassicalWork['genre'][] = [
+  'Mushaf / Ahkâm Tefsiri',
+  'Hadis Külliyatı / Sünen',
+  'Fıkıh Usûlü',
   'Fıkıh Metni',
   'Şerh / Mebsût',
   'Hâşiye',
-  'Fıkıh Usûlü',
   'Kanunname',
   'Modern Külliyat',
   'Monografi / İnceleme',
@@ -63,6 +72,8 @@ function formatWorkDate(work: ClassicalWork): string {
 }
 
 const SHAMELA_CATEGORY_FALLBACK: Record<ClassicalWork['madhhab'], string> = {
+  'Kur’ân / Tefsir': 'https://shamela.ws/category/1',
+  'Hadis / Sünnet': 'https://shamela.ws/category/2',
   Hanefî: 'https://shamela.ws/category/14',
   Mâlikî: 'https://shamela.ws/category/15',
   Şâfiî: 'https://shamela.ws/category/16',
@@ -149,6 +160,7 @@ export function KaynaklarView({
     }
   }, [initialSubTab]);
   const [customWorks, setCustomWorks] = useState<ClassicalWork[]>(loadCustomWorks);
+  const [sourceCategoryFilter, setSourceCategoryFilter] = useState<'Tümü' | SourceCategory>('Tümü');
   const [eraFilter, setEraFilter] = useState<'Tümü' | LibraryEra>('Tümü');
   const [topicFilter, setTopicFilter] = useState<'Tümü' | LibraryTopic>('Tümü');
   const [madhhabFilter, setMadhhabFilter] = useState<'Tümü' | ClassicalWork['madhhab']>('Tümü');
@@ -160,6 +172,9 @@ export function KaynaklarView({
   // Add Work Form State
   const [newTitle, setNewTitle] = useState('');
   const [newAuthor, setNewAuthor] = useState('');
+  const [newSourceCategory, setNewSourceCategory] = useState<SourceCategory>(
+    'Fürû-i Fıkıh & Mezhepler',
+  );
   const [newEra, setNewEra] = useState<LibraryEra>('Modern');
   const [newLanguage, setNewLanguage] = useState<ClassicalWork['language']>('Türkçe');
   const [newMadhhab, setNewMadhhab] = useState<ClassicalWork['madhhab']>('Mukayeseli / Çağdaş');
@@ -185,6 +200,21 @@ export function KaynaklarView({
   const allWorks = useMemo(() => [...customWorks, ...CLASSICAL_WORKS], [customWorks]);
   const customWorkIds = useMemo(() => new Set(customWorks.map((w) => w.id)), [customWorks]);
 
+  const sourceCategoryCounts = useMemo(() => {
+    const counts: Record<'Tümü' | SourceCategory, number> = {
+      Tümü: allWorks.length,
+      'Kur’ân & Ahkâm Tefsiri': 0,
+      'Temel Hadis Kaynakları': 0,
+      'Fıkıh Usûlü Eserleri': 0,
+      'Fürû-i Fıkıh & Mezhepler': 0,
+      'Kavâid & Çağdaş Araştırmalar': 0,
+    };
+    for (const w of allWorks) {
+      counts[resolveSourceCategory(w)] += 1;
+    }
+    return counts;
+  }, [allWorks]);
+
   const eraCounts = useMemo(() => {
     const klasik = allWorks.filter((w) => w.era === 'Klasik').length;
     const modern = allWorks.filter((w) => w.era === 'Modern').length;
@@ -194,6 +224,9 @@ export function KaynaklarView({
   const topicAndSearchWorks = useMemo(() => {
     const q = libraryQuery.trim().toLocaleLowerCase('tr');
     return allWorks.filter((w) => {
+      if (sourceCategoryFilter !== 'Tümü' && resolveSourceCategory(w) !== sourceCategoryFilter) {
+        return false;
+      }
       if (topicFilter !== 'Tümü' && !w.topics.includes(topicFilter)) return false;
       if (!q) return true;
       const fihrist = getWorkFihrist(w);
@@ -202,6 +235,8 @@ export function KaynaklarView({
         w.author.toLocaleLowerCase('tr').includes(q) ||
         w.accession.toLocaleLowerCase('tr').includes(q) ||
         w.madhhab.toLocaleLowerCase('tr').includes(q) ||
+        resolveSourceCategory(w).toLocaleLowerCase('tr').includes(q) ||
+        (w.subCategory?.toLocaleLowerCase('tr').includes(q) ?? false) ||
         w.significance.toLocaleLowerCase('tr').includes(q) ||
         w.methodology.toLocaleLowerCase('tr').includes(q) ||
         w.topics.some((t) => t.toLocaleLowerCase('tr').includes(q)) ||
@@ -214,7 +249,7 @@ export function KaynaklarView({
         )
       );
     });
-  }, [allWorks, topicFilter, libraryQuery]);
+  }, [allWorks, sourceCategoryFilter, topicFilter, libraryQuery]);
 
   const filteredWorks = useMemo(() => {
     return topicAndSearchWorks.filter((w) => {
@@ -225,6 +260,7 @@ export function KaynaklarView({
   }, [topicAndSearchWorks, eraFilter, madhhabFilter]);
 
   const hasActiveLibraryFilter =
+    sourceCategoryFilter !== 'Tümü' ||
     eraFilter !== 'Tümü' ||
     topicFilter !== 'Tümü' ||
     madhhabFilter !== 'Tümü' ||
@@ -247,6 +283,7 @@ export function KaynaklarView({
   };
 
   const handleResetFilters = () => {
+    setSourceCategoryFilter('Tümü');
     setEraFilter('Tümü');
     setTopicFilter('Tümü');
     setMadhhabFilter('Tümü');
@@ -300,6 +337,7 @@ export function KaynaklarView({
         : { publicationYear: validYear }),
       centuryHijri: newEra === 'Klasik' ? 'Klasik Dönem' : 'Çağdaş Dönem',
       language: newLanguage,
+      sourceCategory: newSourceCategory,
       madhhab: newMadhhab,
       genre: newGenre,
       topics: newTopics,
@@ -358,8 +396,9 @@ export function KaynaklarView({
             Dijital Fıkıh Kütüphanesi ve Veritabanı Şeması
           </h1>
           <p className="mt-3 text-base text-[#44403C] leading-relaxed max-w-2xl">
-            Hicrî 2. asırdan çağdaş akademik teliflere kadar konu başlıklarına göre filtrelenebilir
-            fıkıh eserleri, Hicrî–Miladî tarih dönüştürücü, veritabanı şeması ve terimler sözlüğü.
+            Kur’ân ve ahkâm tefsirlerinden Kütüb-i Sitte hadis külliyatına, klasik fıkıh usûlü ve
+            fürû eserlerinden 10 tablolu ilişkisel veritabanı şemasına kadar bütüncül araştırma
+            kütüphanesi.
           </p>
         </div>
 
@@ -441,6 +480,7 @@ export function KaynaklarView({
           works={allWorks}
           onOpenLibraryWithQuery={(authorQuery) => {
             setLibraryQuery(authorQuery);
+            setSourceCategoryFilter('Tümü');
             setEraFilter('Tümü');
             setMadhhabFilter('Tümü');
             setTopicFilter('Tümü');
@@ -449,11 +489,121 @@ export function KaynaklarView({
           }}
         />
       ) : subTab === 'sema' ? (
-        <LibrarySchemaView works={allWorks} />
+        <LibrarySchemaView
+          works={allWorks}
+          onOpenCategoryInLibrary={(category) => {
+            setSourceCategoryFilter(category);
+            setEraFilter('Tümü');
+            setTopicFilter('Tümü');
+            setMadhhabFilter('Tümü');
+            setLibraryQuery('');
+            setSubTab('kutuphane');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       ) : subTab === 'fihrist' ? (
         <LibraryFihristTab works={allWorks} />
       ) : subTab === 'kutuphane' ? (
         <section className="space-y-6">
+          {/* 5-Tier Foundational Source Taxonomy Strip */}
+          <div className="bg-white border border-[#E3DDD1] rounded-md p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-3 border-b border-[#EFEAE0]">
+              <div>
+                <span className="block text-[11px] font-mono text-[#14532D]">
+                  BEŞ KATMANLI TEMEL KAYNAK TASNİFİ
+                </span>
+                <h2 className="mt-0.5 font-serif text-xl sm:text-2xl font-semibold text-[#1C1917]">
+                  Kur’ân, Hadis, Fıkıh Usûlü ve Fürû Kaynak Katmanları
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubTab('sema')}
+                className="text-xs font-medium text-[#14532D] hover:underline self-start sm:self-auto cursor-pointer whitespace-nowrap"
+              >
+                Veritabanı Şemasını ve SQL Sorgularını İncele →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSourceCategoryFilter('Tümü')}
+                aria-pressed={sourceCategoryFilter === 'Tümü'}
+                className={`text-left p-3 rounded-md border transition-colors cursor-pointer ${
+                  sourceCategoryFilter === 'Tümü'
+                    ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                    : 'bg-[#FAF8F3] text-[#1C1917] border-[#E3DDD1] hover:border-[#14532D]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`font-mono text-[10px] ${
+                      sourceCategoryFilter === 'Tümü' ? 'text-[#D6CEBE]' : 'text-[#78716C]'
+                    }`}
+                  >
+                    TÜM KATMANLAR
+                  </span>
+                  <span className="font-mono text-xs font-semibold tabular-nums">
+                    {sourceCategoryCounts['Tümü']}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-semibold leading-snug">Bütün Envanter</p>
+              </button>
+
+              {SOURCE_CATEGORY_META.map((meta) => {
+                const active = sourceCategoryFilter === meta.id;
+                return (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    onClick={() => setSourceCategoryFilter(active ? 'Tümü' : meta.id)}
+                    aria-pressed={active}
+                    className={`text-left p-3 rounded-md border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#14532D] text-white border-[#14532D]'
+                        : 'bg-[#FAF8F3] text-[#1C1917] border-[#E3DDD1] hover:border-[#14532D]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`font-mono text-[10px] ${
+                          active ? 'text-[#DCFCE7]' : 'text-[#78716C]'
+                        }`}
+                      >
+                        KATMAN {meta.order}
+                      </span>
+                      <span className="font-mono text-xs font-semibold tabular-nums">
+                        {sourceCategoryCounts[meta.id]}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-semibold leading-snug">{meta.shortLabel}</p>
+                    <p
+                      className={`mt-0.5 text-[10px] truncate ${
+                        active ? 'text-[#DCFCE7]/90' : 'text-[#78716C]'
+                      }`}
+                    >
+                      {meta.authorityRank}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {sourceCategoryFilter !== 'Tümü' && (() => {
+              const activeMeta = SOURCE_CATEGORY_META.find((m) => m.id === sourceCategoryFilter);
+              if (!activeMeta) return null;
+              return (
+                <p className="text-xs text-[#44403C] leading-relaxed pt-1">
+                  <span className="font-semibold text-[#14532D]">
+                    {activeMeta.id} ({activeMeta.arabicTitle}) ·{' '}
+                  </span>
+                  {activeMeta.description}
+                </p>
+              );
+            })()}
+          </div>
+
           {/* Interactive D3.js Distribution Chart by Century & Era */}
           <FiqhDistributionChart
             works={topicAndSearchWorks}
@@ -650,6 +800,27 @@ export function KaynaklarView({
                     placeholder="Örn. İbn Rüşd el-Hafîd"
                     className="w-full bg-[#F9F7F2] border border-[#D6CEBE] rounded-md px-3 py-2 text-sm text-[#1C1917] focus:outline-2 focus:outline-[#14532D]"
                   />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="new-work-category"
+                    className="block text-xs font-medium text-[#57534E] mb-1"
+                  >
+                    Temel Kaynak Katmanı
+                  </label>
+                  <select
+                    id="new-work-category"
+                    value={newSourceCategory}
+                    onChange={(e) => setNewSourceCategory(e.target.value as SourceCategory)}
+                    className="w-full bg-[#F9F7F2] border border-[#D6CEBE] rounded-md px-3 py-2 text-sm text-[#1C1917] focus:outline-2 focus:outline-[#14532D]"
+                  >
+                    {SOURCE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -984,6 +1155,18 @@ export function KaynaklarView({
                         <span className="font-mono text-xs text-[#78716C] tabular-nums">
                           ({formatWorkDate(work)})
                         </span>
+                      </p>
+
+                      <p className="mt-1.5 text-xs text-[#57534E]">
+                        <span className="font-medium text-[#14532D]">
+                          {resolveSourceCategory(work)}
+                        </span>
+                        {work.subCategory && (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span>{work.subCategory}</span>
+                          </>
+                        )}
                       </p>
 
                       {work.commentaryOf && (
