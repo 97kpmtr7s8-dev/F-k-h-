@@ -211,13 +211,13 @@ export function MeselelerView({
               <button
                 type="button"
                 onClick={() => {
-                  onCatalogTabChange('mezhep-karsilastir');
-                  scrollToCatalog();
+                  onNavigateSection('mukayese');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-[#1C1917] bg-white border border-[#D6CEBE] hover:border-[#14532D] hover:text-[#14532D] rounded-md transition-colors cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
-                <span>Mezhep Karşılaştırma (8 Ekol)</span>
+                <span>Mukayeseli Fıkıh Modülü</span>
               </button>
 
               <button

@@ -29,12 +29,19 @@ import {
   type MultiSchoolIssue,
   type RulingBadgeType,
 } from '../data/mezhepKarsilastirma';
+import {
+  analyzeHeadToHeadPair,
+  analyzeMultiSchoolSimilarity,
+  summarizeFourSchoolRow,
+} from '../data/mukayeseliFikihEngine';
 import { resolveShamelaLinksForCitation } from '../data/shamelaCitations';
 import type { FiqhDomain, FiqhMesele, MadhhabId } from '../types/fiqh';
 import { GlossaryText } from './GlossaryText';
 
 interface MezhepKarsilastirmaViewProps {
   initialIssueId?: string | null;
+  controlledMode?: WorkbenchMode;
+  hideModeHeader?: boolean;
   onOpenMesele: (mesele: FiqhMesele) => void;
   onOpenMeseleInIstisare: (mesele: FiqhMesele) => void;
   onSaveComparisonNote?: (
@@ -166,11 +173,17 @@ function buildMatrixExportText(
 
 export function MezhepKarsilastirmaView({
   initialIssueId,
+  controlledMode,
+  hideModeHeader = false,
   onOpenMesele,
   onOpenMeseleInIstisare,
   onSaveComparisonNote,
 }: MezhepKarsilastirmaViewProps) {
-  const [mode, setMode] = useState<WorkbenchMode>('eight-schools');
+  const [internalMode, setInternalMode] = useState<WorkbenchMode>(
+    controlledMode ?? 'eight-schools',
+  );
+  const mode = controlledMode ?? internalMode;
+  const setMode = (next: WorkbenchMode) => setInternalMode(next);
 
   // --- Mode 1 (8 Schools) State ---
   const [selectedSchools, setSelectedSchools] = useState<ExtendedMadhhabId[]>([
@@ -450,12 +463,22 @@ export function MezhepKarsilastirmaView({
   const opinionB = activeIssue.schools[schoolB];
   const metaA = EXTENDED_MADHHAB_META[schoolA];
   const metaB = EXTENDED_MADHHAB_META[schoolB];
-  const sameHeadToHeadVerdict = opinionA.verdictType === opinionB.verdictType;
+
+  const similarityAnalysis = useMemo(
+    () => analyzeMultiSchoolSimilarity(activeIssue, selectedSchools),
+    [activeIssue, selectedSchools],
+  );
+
+  const headToHeadAnalysis = useMemo(
+    () => analyzeHeadToHeadPair(activeIssue, schoolA, schoolB),
+    [activeIssue, schoolA, schoolB],
+  );
 
   return (
     <div className="space-y-6">
       {/* Mode Switcher Strip */}
-      <div className="bg-white border border-[#E3DDD1] rounded-md p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {!hideModeHeader && (
+        <div className="bg-white border border-[#E3DDD1] rounded-md p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#14532D] tracking-wide">
             Karşılaştırmalı Fıkıh Masası · Dört Sünnî Mezhep ve Diğer İslam Hukuk Ekolleri
@@ -500,6 +523,7 @@ export function MezhepKarsilastirmaView({
           </button>
         </div>
       </div>
+      )}
 
       {/* ===================================================================== */}
       {/* MODE 1: 8-SCHOOL DEEP COMPARISON WORKBENCH                            */}
@@ -957,26 +981,90 @@ export function MezhepKarsilastirmaView({
                 </div>
               </div>
 
-              {/* Verdict Distribution Summary Strip (unboxed archival typography) */}
+              {/* Benzerlikler vs Ayrıldıkları Noktalar (Structured Convergence & Divergence Panel) */}
               {layout !== 'head-to-head' && (
-                <div className="pt-4 border-t border-[#EFEAE0] flex flex-wrap items-baseline gap-x-6 gap-y-2 text-xs">
-                  <span className="font-semibold text-[#1C1917] shrink-0">
-                    Hüküm Dağılımı ({selectedSchools.length} Ekol):
-                  </span>
-                  {verdictDistribution.map(([verdict, schoolIds]) => (
-                    <span key={verdict} className="text-[#44403C]">
-                      <span className={`font-semibold ${verdictTextColor(verdict)}`}>
-                        {verdict}
+                <div className="pt-4 border-t border-[#EFEAE0] space-y-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-3">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+                      <span className="font-semibold text-[#1C1917]">
+                        Benzerlik ve Ayrışma Analizi ({selectedSchools.length} Ekol)
                       </span>
-                      <span className="mx-1 text-[#A8A29E]">:</span>
-                      <span>
-                        {schoolIds.map((id) => EXTENDED_MADHHAB_META[id].shortName).join(', ')}
+                      <span aria-hidden="true" className="text-[#D6CEBE]">
+                        ·
                       </span>
-                      <span className="ml-1 font-mono text-[11px] text-[#78716C] tabular-nums">
-                        ({schoolIds.length})
+                      <span className="font-semibold text-[#14532D]">
+                        {similarityAnalysis.statusLabel}
                       </span>
-                    </span>
-                  ))}
+                      <span aria-hidden="true" className="text-[#D6CEBE]">
+                        ·
+                      </span>
+                      <span className="font-mono tabular-nums text-[#57534E]">
+                        En Geniş Ortak Küme: {similarityAnalysis.dominantSchools.length}/
+                        {similarityAnalysis.selectedCount} (%{similarityAnalysis.agreementRatio})
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
+                      {verdictDistribution.map(([verdict, schoolIds]) => (
+                        <span key={verdict} className="text-[#44403C]">
+                          <span className={`font-semibold ${verdictTextColor(verdict)}`}>
+                            {verdict}
+                          </span>
+                          <span className="mx-1 text-[#A8A29E]">:</span>
+                          <span>
+                            {schoolIds.map((id) => EXTENDED_MADHHAB_META[id].shortName).join(', ')}
+                          </span>
+                          <span className="ml-1 font-mono text-[11px] text-[#78716C] tabular-nums">
+                            ({schoolIds.length})
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div className="p-4 bg-[#F9F7F2] border border-[#E3DDD1] rounded-md space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#14532D]">
+                        Benzerlikler ve Ortak Noktalar (İttifak Zemini)
+                      </p>
+                      <ul className="space-y-1.5 text-[13px] text-[#1C1917] leading-relaxed">
+                        {similarityAnalysis.similarities.map((point, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span
+                              aria-hidden="true"
+                              className="font-mono text-xs text-[#14532D] mt-0.5 shrink-0"
+                            >
+                              +
+                            </span>
+                            <span>
+                              <GlossaryText text={point} />
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="p-4 bg-[#F9F7F2] border border-[#E3DDD1] rounded-md space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A3412]">
+                        Ayrıldıkları Noktalar ve İhtilâf Ekseni
+                      </p>
+                      <ul className="space-y-1.5 text-[13px] text-[#44403C] leading-relaxed">
+                        {similarityAnalysis.differences.map((point, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span
+                              aria-hidden="true"
+                              className="font-mono text-xs text-[#9A3412] mt-0.5 shrink-0"
+                            >
+                              ≠
+                            </span>
+                            <span>
+                              <GlossaryText text={point} />
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1335,37 +1423,64 @@ export function MezhepKarsilastirmaView({
                 </div>
               </div>
 
-              {/* Automatic Pair Synthesis Strip */}
-              <div className="bg-[#F1EDE4]/70 border border-[#E3DDD1] rounded-md px-5 py-4">
-                <p className="text-xs font-semibold text-[#1C1917]">
-                  İkili Kıyas Özeti · {metaA.shortName} ↔ {metaB.shortName}
-                </p>
-                <p className="mt-1 text-sm text-[#44403C] leading-relaxed">
-                  {sameHeadToHeadVerdict ? (
-                    <>
-                      İki ekol bu meselede aynı ana hüküm kategorisinde (
-                      <span className={`font-semibold ${verdictTextColor(opinionA.verdictType)}`}>
-                        {opinionA.verdictType}
-                      </span>
-                      ) birleşmekte; ancak delil tercihi, şartlar ve usûlî istidlâl bakımından kendi
-                      metodolojilerini muhafaza etmektedir.
-                    </>
-                  ) : (
-                    <>
-                      İki ekol bu meselede farklı hüküm kategorilerine ulaşmaktadır:{' '}
-                      <span className="font-semibold text-[#1C1917]">{metaA.shortName}</span>{' '}
-                      <span className={`font-semibold ${verdictTextColor(opinionA.verdictType)}`}>
-                        {opinionA.verdictType}
-                      </span>{' '}
-                      hükmünü benimserken,{' '}
-                      <span className="font-semibold text-[#1C1917]">{metaB.shortName}</span>{' '}
-                      <span className={`font-semibold ${verdictTextColor(opinionB.verdictType)}`}>
-                        {opinionB.verdictType}
-                      </span>{' '}
-                      çizgisini tercih etmektedir.
-                    </>
-                  )}
-                </p>
+              {/* Structured Head-to-Head Similarities vs Differences Synthesis */}
+              <div className="bg-white border border-[#E3DDD1] rounded-md p-5 space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#EFEAE0]">
+                  <p className="text-xs font-semibold text-[#1C1917]">
+                    İkili Kıyas Analizi · {metaA.shortName} ↔ {metaB.shortName}
+                  </p>
+                  <span
+                    className={`text-xs font-semibold ${
+                      headToHeadAnalysis.isSameVerdict ? 'text-[#14532D]' : 'text-[#9A3412]'
+                    }`}
+                  >
+                    {headToHeadAnalysis.alignmentLabel}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="p-4 bg-[#F9F7F2] border border-[#E3DDD1] rounded-md space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#14532D]">
+                      Benzerlikler ve Ortak Noktalar
+                    </p>
+                    <ul className="space-y-1.5 text-[13px] text-[#1C1917] leading-relaxed">
+                      {headToHeadAnalysis.similarities.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="font-mono text-xs text-[#14532D] mt-0.5 shrink-0"
+                          >
+                            +
+                          </span>
+                          <span>
+                            <GlossaryText text={item} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="p-4 bg-[#F9F7F2] border border-[#E3DDD1] rounded-md space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A3412]">
+                      Ayrıldıkları Noktalar ve Farklılıklar
+                    </p>
+                    <ul className="space-y-1.5 text-[13px] text-[#44403C] leading-relaxed">
+                      {headToHeadAnalysis.differences.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="font-mono text-xs text-[#9A3412] mt-0.5 shrink-0"
+                          >
+                            ≠
+                          </span>
+                          <span>
+                            <GlossaryText text={item} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
               </div>
 
               {/* Synchronized 2-Column Comparison Ledger */}
@@ -1734,7 +1849,9 @@ export function MezhepKarsilastirmaView({
                 </thead>
 
                 <tbody className="divide-y divide-[#E3DDD1]">
-                  {selectedMatrixMeseleler.map((m) => (
+                  {selectedMatrixMeseleler.map((m) => {
+                    const rowSummary = summarizeFourSchoolRow(m);
+                    return (
                     <tr key={m.id} className="align-top hover:bg-[#F9F7F2]/40">
                       <th
                         scope="row"
@@ -1754,7 +1871,19 @@ export function MezhepKarsilastirmaView({
                         >
                           {m.title}
                         </button>
-                        <p className="mt-1 text-[11px] text-[#78716C]">{m.consensusStatus}</p>
+                        <p className="mt-1 text-[11px] font-medium text-[#1E3A5F]">
+                          {rowSummary.statusLabel}
+                        </p>
+                        <div className="mt-2 pt-2 border-t border-[#EFEAE0] space-y-1 text-[11px] leading-relaxed">
+                          <p className="text-[#14532D]">
+                            <span className="font-semibold">Benzerlik: </span>
+                            <span className="text-[#44403C]">{rowSummary.agreementSummary}</span>
+                          </p>
+                          <p className="text-[#9A3412]">
+                            <span className="font-semibold">Ayrışma: </span>
+                            <span className="text-[#57534E]">{rowSummary.divergenceSummary}</span>
+                          </p>
+                        </div>
                         <div className="mt-3 flex flex-wrap items-center gap-2.5 text-[11px]">
                           <button
                             type="button"
@@ -1815,7 +1944,8 @@ export function MezhepKarsilastirmaView({
                         );
                       })}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

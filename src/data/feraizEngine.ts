@@ -16,7 +16,8 @@ export interface FeraizHeirCounts {
   fullSisters: number;
   paternalBrothers: number;
   paternalSisters: number;
-  maternalSiblings: number;
+  maternalBrothers: number;
+  maternalSisters: number;
 }
 
 export interface FeraizInput {
@@ -42,6 +43,8 @@ export type ShareBasis =
   | 'Farz + Asabe'
   | 'Ömeriyyeteyn (Sülüs-i Bâkî)'
   | 'Mukâseme (Cumhur Dede Usûlü)'
+  | 'Müştereke (Hımâriyye Teşrîki)'
+  | 'Ekderiyye (Cumhur İstisnası)'
   | 'Farz + Redd';
 
 export interface HeirShareRow {
@@ -81,6 +84,10 @@ export interface FeraizResult {
   isRedd: boolean;
   isOmeriyyeteyn: boolean;
   isCumhurGrandfatherMode: boolean;
+  isMusterake: boolean;
+  isEkderiyye: boolean;
+  hasMadhhabDifference: boolean;
+  madhhabDifferenceHint: string | null;
   specialCaseBanner: string | null;
   shares: HeirShareRow[];
   blockedHeirs: BlockedHeirRow[];
@@ -143,6 +150,10 @@ function fCmp(a: Frac, b: Frac): number {
   return a.n * b.d - b.n * a.d;
 }
 
+function fMin(a: Frac, b: Frac): Frac {
+  return fCmp(a, b) <= 0 ? a : b;
+}
+
 export function formatFrac(f: Frac): string {
   if (f.n === 0) return '0';
   if (f.d === 1) return `${f.n}`;
@@ -190,6 +201,14 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
   const hasFemaleDescendant = hasDaughters || hasSonDaughtersActive;
   const hasAnyDescendant = hasMaleDescendant || hasFemaleDescendant;
 
+  const totalMaternal = h.maternalBrothers + h.maternalSisters;
+  const totalSiblingsCount =
+    h.fullBrothers +
+    h.fullSisters +
+    h.paternalBrothers +
+    h.paternalSisters +
+    totalMaternal;
+
   const blockedHeirs: BlockedHeirRow[] = [];
 
   // 1. Track Blocked Heirs (Hacb-ı Hırmân)
@@ -216,7 +235,8 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
       label: 'Oğlun Kızı (Torun)',
       count: h.sonDaughters,
       blockedBy: 'İki veya daha fazla öz kız',
-      reason: 'Öz kızlar 2/3 payı doldurduğu ve yanında asabe yapacak erkek torun bulunmadığı için düşer.',
+      reason:
+        'Öz kızlar 2/3 payı doldurduğu ve yanında asabe yapacak erkek torun bulunmadığı için düşer.',
     });
   }
 
@@ -242,22 +262,97 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
     });
   }
 
-  // Maternal siblings blocked by any descendant OR father OR grandfather
-  const maternalActive =
-    h.maternalSiblings > 0 && !hasAnyDescendant && !h.father && !grandfatherActive;
-  if (h.maternalSiblings > 0 && !maternalActive) {
+  // Maternal siblings blocked by ANY descendant (son, daughter, son's child) OR father OR grandfather
+  const maternalActive = totalMaternal > 0 && !hasAnyDescendant && !h.father && !grandfatherActive;
+  if (totalMaternal > 0 && !maternalActive) {
     const blocker = hasAnyDescendant
       ? 'Fürû (Çocuk / Torun)'
       : h.father
         ? 'Baba'
         : 'Dede';
-    blockedHeirs.push({
-      id: 'maternalSiblings',
-      label: 'Anne Bir Kardeşler',
-      count: h.maternalSiblings,
-      blockedBy: blocker,
-      reason: 'Anne bir kardeşler (kelâle), fürû (çocuk/torun) veya erkek usûl (baba/dede) varsa ittifakla düşer.',
-    });
+    if (h.maternalBrothers > 0) {
+      blockedHeirs.push({
+        id: 'maternalBrothers',
+        label: 'Anne Bir Erkek Kardeş',
+        count: h.maternalBrothers,
+        blockedBy: blocker,
+        reason:
+          'Anne bir erkek kardeşler (kelâle), fürû (kız çocuk dâhil) veya erkek usûl (baba/dede) varsa ittifakla düşer.',
+      });
+    }
+    if (h.maternalSisters > 0) {
+      blockedHeirs.push({
+        id: 'maternalSisters',
+        label: 'Anne Bir Kız Kardeş',
+        count: h.maternalSisters,
+        blockedBy: blocker,
+        reason:
+          'Anne bir kız kardeşler (kelâle), fürû (kız çocuk dâhil) veya erkek usûl (baba/dede) varsa ittifakla düşer.',
+      });
+    }
+  }
+
+  const hasAnyFullOrPaternalSibling =
+    h.fullBrothers > 0 ||
+    h.fullSisters > 0 ||
+    h.paternalBrothers > 0 ||
+    h.paternalSisters > 0;
+
+  // Detect Hanefî vs. Cumhur classic sibling disputes
+  let hasMadhhabDifference = false;
+  let madhhabDifferenceHint: string | null = null;
+
+  // Classic Dispute 1: Grandfather + Full/Paternal Siblings (incl. Ekderiyye)
+  const isGrandfatherSiblingsScenario =
+    grandfatherActive && !hasMaleDescendant && hasAnyFullOrPaternalSibling;
+
+  // Classic Dispute 2: el-Ekderiyye (Husband + Mother + Grandfather + 1 Full or Paternal Sister)
+  const isEkderiyyeCandidate =
+    input.deceasedGender === 'female' &&
+    h.hasSpouse &&
+    h.mother &&
+    grandfatherActive &&
+    !hasAnyDescendant &&
+    totalMaternal === 0 &&
+    ((h.fullSisters === 1 &&
+      h.fullBrothers === 0 &&
+      h.paternalBrothers === 0 &&
+      h.paternalSisters === 0) ||
+      (h.paternalSisters === 1 &&
+        h.paternalBrothers === 0 &&
+        h.fullBrothers === 0 &&
+        h.fullSisters === 0));
+
+  // Classic Dispute 3: el-Müştereke / el-Hımâriyye (Husband + Mother/Grandmother + 2+ Maternal + Full Brothers)
+  const isMusterakeCandidate =
+    input.deceasedGender === 'female' &&
+    h.hasSpouse &&
+    (h.mother || grandmotherActive) &&
+    !hasAnyDescendant &&
+    !h.father &&
+    !grandfatherActive &&
+    maternalActive &&
+    totalMaternal >= 2 &&
+    h.fullBrothers > 0;
+
+  if (isEkderiyyeCandidate) {
+    hasMadhhabDifference = true;
+    madhhabDifferenceHint =
+      input.madhhabRule === 'hanefi'
+        ? 'Ekderiyye senaryosu: Hanefî usûlünde dede kız kardeşi hacbeder. Cumhur (Şâfiî/Mâlikî/Hanbelî) usûlüne geçerek 27 paydalı Ekderiyye paylaşımını görebilirsiniz.'
+        : 'Ekderiyye senaryosu: Cumhur usûlünde kız kardeş 4/27 alır. Hanefî usûlüne geçerek dedenin kız kardeşi hacbettiği paylaşımı kıyaslayabilirsiniz.';
+  } else if (isGrandfatherSiblingsScenario) {
+    hasMadhhabDifference = true;
+    madhhabDifferenceHint =
+      input.madhhabRule === 'hanefi'
+        ? 'Dede ve kardeşler meselesi: Hanefî usûlünde (Ebû Hanîfe) dede kardeşleri hacbeder. Cumhur usûlüne geçerek Zeyd b. Sâbit mukâseme hesabını kıyaslayabilirsiniz.'
+        : 'Dede ve kardeşler meselesi: Cumhur usûlünde dede kardeşlerle mukâsemeye girer. Hanefî usûlüne geçerek hacb sonucunu kıyaslayabilirsiniz.';
+  } else if (isMusterakeCandidate) {
+    hasMadhhabDifference = true;
+    madhhabDifferenceHint =
+      input.madhhabRule === 'hanefi'
+        ? 'Müştereke (Hımâriyye) meselesi: Hanefî ve Hanbelî’de öz kardeşler istiğrâk sebebiyle 0 alır. Cumhur (Şâfiî/Mâlikî) usûlüne geçerek 1/3 ortaklığını (teşrîk) görebilirsiniz.'
+        : 'Müştereke (Hımâriyye) meselesi: Şâfiî ve Mâlikî usûlünde öz kardeşler anne bir kardeşlerle 1/3’e eşit ortak olur. Hanefî usûlüne geçerek farkı kıyaslayabilirsiniz.';
   }
 
   // Full siblings blocked by male descendant, father, or (in Hanefî) grandfather
@@ -278,7 +373,7 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
           ? 'Baba'
           : 'Dede (Ebû Hanîfe kavli)';
     const reason = fullSiblingsBlockedByHanefiGrandfather
-      ? 'Hanefî mezhebinde (Ebû Hanîfe) dede baba hükmünde olup öz kardeşleri hacbeder. Cumhur usûlüne geçerek paylaşım farkını görebilirsiniz.'
+      ? 'Hanefî mezhebinde (Ebû Hanîfe) dede baba hükmünde olup öz kardeşleri hacbeder. Cumhur usûlüne geçerek mukâseme farkını görebilirsiniz.'
       : `${blocker} mevcut olduğundan öz kardeşler hacb-ı hırmân ile düşer.`;
 
     if (h.fullBrothers > 0) {
@@ -304,25 +399,42 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
   const fullSistersAsabeMealGayr =
     fullSiblingsActive && h.fullBrothers === 0 && h.fullSisters > 0 && hasFemaleDescendant;
 
-  // Paternal siblings blocked by male descendant, father, (Hanefî) grandfather, fullBrothers, or fullSisters asabe mea'l-gayr
-  const paternalBlocked =
+  const triggerCumhurGrandfather =
+    input.madhhabRule === 'cumhur' &&
+    grandfatherActive &&
+    !hasMaleDescendant &&
+    hasAnyFullOrPaternalSibling;
+
+  // Note: In Cumhur Grandfather mode, paternal siblings enter el-Muâdde calculation first
+  // and their blocking is resolved after the grandfather's share is computed.
+  const paternalBlockedStandard =
     hasMaleDescendant ||
     h.father ||
     (input.madhhabRule === 'hanefi' && grandfatherActive) ||
-    (fullSiblingsActive && h.fullBrothers > 0) ||
-    fullSistersAsabeMealGayr;
+    (!triggerCumhurGrandfather && fullSiblingsActive && h.fullBrothers > 0) ||
+    (!triggerCumhurGrandfather && fullSistersAsabeMealGayr);
 
-  const paternalBrothersActive = h.paternalBrothers > 0 && !paternalBlocked;
+  const paternalBrothersActive = h.paternalBrothers > 0 && !paternalBlockedStandard;
   const paternalSistersBlockedByTwoFullSisters =
-    !paternalBlocked &&
+    !triggerCumhurGrandfather &&
+    !paternalBlockedStandard &&
     h.paternalSisters > 0 &&
     h.paternalBrothers === 0 &&
     fullSiblingsActive &&
     h.fullSisters >= 2;
   const paternalSistersActive =
-    h.paternalSisters > 0 && !paternalBlocked && !paternalSistersBlockedByTwoFullSisters;
+    h.paternalSisters > 0 && !paternalBlockedStandard && !paternalSistersBlockedByTwoFullSisters;
 
-  if ((h.paternalBrothers > 0 || h.paternalSisters > 0) && paternalBlocked) {
+  const isAhulMubarek =
+    !triggerCumhurGrandfather &&
+    fullSiblingsActive &&
+    h.fullBrothers === 0 &&
+    h.fullSisters >= 2 &&
+    !hasFemaleDescendant &&
+    paternalBrothersActive &&
+    paternalSistersActive;
+
+  if ((h.paternalBrothers > 0 || h.paternalSisters > 0) && paternalBlockedStandard) {
     const blocker = hasSons
       ? 'Oğul'
       : hasSonSons
@@ -358,22 +470,20 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
       label: 'Baba Bir Kız Kardeş',
       count: h.paternalSisters,
       blockedBy: 'İki veya daha fazla öz kız kardeş',
-      reason: 'Öz kız kardeşler 2/3 payı tamamladığı ve yanında baba bir erkek kardeş bulunmadığı için düşer.',
+      reason:
+        'Öz kız kardeşler 2/3 payı tamamladığı ve yanında asabe yapacak baba bir erkek kardeş bulunmadığı için düşer.',
     });
   }
-
-  // Total siblings (even blocked ones!) reduce Mother from 1/3 to 1/6 if >= 2
-  const totalSiblingsCount =
-    h.fullBrothers +
-    h.fullSisters +
-    h.paternalBrothers +
-    h.paternalSisters +
-    h.maternalSiblings;
 
   const workingRows: WorkingRow[] = [];
   let isOmeriyyeteyn = false;
   let isCumhurGrandfatherMode = false;
+  let isMusterake = false;
+  let isEkderiyye = false;
   let specialCaseBanner: string | null = null;
+  let forcedAslMesela: number | null = null;
+  let forcedFinalDenominator: number | null = null;
+  let forcedIsAvl = false;
 
   // Check Ömeriyyeteyn: Only Spouse + Mother + Father (no descendants, no siblings)
   const omeriyyeteynCandidate =
@@ -395,7 +505,12 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
 
     workingRows.push({
       id: 'spouse',
-      label: input.deceasedGender === 'female' ? 'Koca (Zevc)' : wifeCount > 1 ? `Eşler (${wifeCount} Zevce)` : 'Eş (Zevce)',
+      label:
+        input.deceasedGender === 'female'
+          ? 'Koca (Zevc)'
+          : wifeCount > 1
+            ? `Eşler (${wifeCount} Zevce)`
+            : 'Eş (Zevce)',
       arabicLabel: input.deceasedGender === 'female' ? 'الزوج' : 'الزوجة',
       count: wifeCount,
       isSpouse: true,
@@ -426,8 +541,185 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
       finalFraction: fatherShare,
       evidence: 'Nisâ 4/11 (Eş ve anneden arta kalan 2/3)',
     });
+  } else if (isEkderiyyeCandidate && input.madhhabRule === 'cumhur') {
+    // =========================================================================
+    // SPECIAL CASE: EL-EKDERİYYE (Cumhur: Şâfiî, Mâlikî, Hanbelî · Zeyd b. Sâbit)
+    // =========================================================================
+    isEkderiyye = true;
+    isCumhurGrandfatherMode = true;
+    forcedAslMesela = 6;
+    forcedFinalDenominator = 27;
+    forcedIsAvl = true;
+
+    const isFullSister = h.fullSisters === 1;
+    specialCaseBanner =
+      'el-Ekderiyye Meselesi (Cumhur İstisnası): Koca (1/2), Anne (1/3), Dede (1/6) ve Tek Kız Kardeş (1/2) için önce Avl (6 → 9) yapılır; ardından Dede (1/9) ile Kız Kardeşin (3/9) toplam 4/9 hissesi birleştirilip 2:1 oranıyla taksim edilerek payda 27’ye çıkarılır (Koca 9/27, Anne 6/27, Dede 8/27, Kız Kardeş 4/27).';
+
+    workingRows.push({
+      id: 'spouse',
+      label: 'Koca (Zevc)',
+      arabicLabel: 'الزوج',
+      count: 1,
+      isSpouse: true,
+      basis: 'Ekderiyye (Cumhur İstisnası)',
+      originalFraction: frac(1, 2),
+      finalFraction: frac(9, 27),
+      evidence: 'Nisâ 4/12 (Avl sonrası 3/9 = 9/27)',
+      note: 'Asl-ı mes’ele 6’dan 9’a avledildikten sonra 27 paydada 9 hisse alır.',
+    });
+    workingRows.push({
+      id: 'mother',
+      label: 'Anne (Ümm)',
+      arabicLabel: 'الأم',
+      count: 1,
+      isSpouse: false,
+      basis: 'Ekderiyye (Cumhur İstisnası)',
+      originalFraction: frac(1, 3),
+      finalFraction: frac(6, 27),
+      evidence: 'Nisâ 4/11 (Tek kardeş olduğundan 1/3; Avl sonrası 2/9 = 6/27)',
+      note: 'Avl ve tashîh sonrasında 27 paydada 6 hisse alır.',
+    });
+    workingRows.push({
+      id: 'grandfather',
+      label: 'Dede (Babanın Babası)',
+      arabicLabel: 'الجد',
+      count: 1,
+      isSpouse: false,
+      basis: 'Ekderiyye (Cumhur İstisnası)',
+      originalFraction: frac(1, 6),
+      finalFraction: frac(8, 27),
+      evidence: 'Hz. Zeyd b. Sâbit metodu (Dede 1/9 + Kız Kardeş 3/9 = 4/9 → 2:1 paylaşımıyla 8/27)',
+      note: 'Kız kardeşin farzı ile dedenin hissesi toplanıp 2:1 bölüştürülür.',
+    });
+    workingRows.push({
+      id: isFullSister ? 'fullSisters' : 'paternalSisters',
+      label: isFullSister ? 'Öz Kız Kardeş' : 'Baba Bir Kız Kardeş',
+      arabicLabel: isFullSister ? 'الأخت الشقيقة' : 'الأخت لأب',
+      count: 1,
+      isSpouse: false,
+      basis: 'Ekderiyye (Cumhur İstisnası)',
+      originalFraction: frac(1, 2),
+      finalFraction: frac(4, 27),
+      evidence: 'Nisâ 4/176 ve Ekderiyye istisnası (Dede ile 4/9’u 1:2 paylaşarak 4/27)',
+      note: 'Dede yanında kız kardeşin farz sahibi kılınıp avle sebep olduğu tek istisnaî meseledir.',
+    });
+  } else if (isMusterakeCandidate && input.madhhabRule === 'cumhur') {
+    // =========================================================================
+    // SPECIAL CASE: EL-MÜŞTEREKE / EL-HIMÂRİYYE (Şâfiî & Mâlikî)
+    // =========================================================================
+    isMusterake = true;
+    const totalSharedCount = totalMaternal + h.fullBrothers + h.fullSisters;
+    specialCaseBanner =
+      `el-Müştereke (el-Hımâriyye / el-Haceriyye) Meselesi — Şâfiî ve Mâlikî Usûlü: Koca (1/2) ve ${h.mother ? 'Anne' : 'Nine'} (1/6) hisselerinden sonra kalan 1/3 paya anne bir kardeşler ile öz kardeşler (${totalSharedCount} kişi) aynı anneyi paylaştıkları gerekçesiyle erkek–kadın eşit (1:1) ortak edilmiştir.`;
+
+    workingRows.push({
+      id: 'spouse',
+      label: 'Koca (Zevc)',
+      arabicLabel: 'الزوج',
+      count: 1,
+      isSpouse: true,
+      basis: 'Ashâbü’l-Ferâiz (Farz)',
+      originalFraction: frac(1, 2),
+      finalFraction: frac(1, 2),
+      evidence: 'Nisâ 4/12 (Çocuk bulunmadığından 1/2)',
+    });
+    if (h.mother) {
+      workingRows.push({
+        id: 'mother',
+        label: 'Anne (Ümm)',
+        arabicLabel: 'الأم',
+        count: 1,
+        isSpouse: false,
+        basis: 'Ashâbü’l-Ferâiz (Farz)',
+        originalFraction: frac(1, 6),
+        finalFraction: frac(1, 6),
+        evidence: 'Nisâ 4/11 (2+ kardeş bulunduğu için 1/6)',
+      });
+    } else if (grandmotherActive) {
+      workingRows.push({
+        id: 'grandmother',
+        label: 'Nine (Sahih Nine)',
+        arabicLabel: 'الجدة',
+        count: 1,
+        isSpouse: false,
+        basis: 'Ashâbü’l-Ferâiz (Farz)',
+        originalFraction: frac(1, 6),
+        finalFraction: frac(1, 6),
+        evidence: 'Sünnet ve icmâ (Anne olmadığında 1/6)',
+      });
+    }
+
+    const oneThird = frac(1, 3);
+    if (h.maternalBrothers > 0) {
+      const share = fMul(oneThird, frac(h.maternalBrothers, totalSharedCount));
+      workingRows.push({
+        id: 'maternalBrothers',
+        label:
+          h.maternalBrothers === 1
+            ? 'Anne Bir Erkek Kardeş'
+            : `Anne Bir Erkek Kardeşler (${h.maternalBrothers})`,
+        arabicLabel: 'الأخ لأم',
+        count: h.maternalBrothers,
+        isSpouse: false,
+        basis: 'Müştereke (Hımâriyye Teşrîki)',
+        originalFraction: share,
+        finalFraction: share,
+        evidence: 'Nisâ 4/12 ve Müştereke teşrîki (1/3 hissesinde öz kardeşlerle 1:1 eşit ortak)',
+      });
+    }
+    if (h.maternalSisters > 0) {
+      const share = fMul(oneThird, frac(h.maternalSisters, totalSharedCount));
+      workingRows.push({
+        id: 'maternalSisters',
+        label:
+          h.maternalSisters === 1
+            ? 'Anne Bir Kız Kardeş'
+            : `Anne Bir Kız Kardeşler (${h.maternalSisters})`,
+        arabicLabel: 'الأخت لأم',
+        count: h.maternalSisters,
+        isSpouse: false,
+        basis: 'Müştereke (Hımâriyye Teşrîki)',
+        originalFraction: share,
+        finalFraction: share,
+        evidence: 'Nisâ 4/12 ve Müştereke teşrîki (1/3 hissesinde öz kardeşlerle 1:1 eşit ortak)',
+      });
+    }
+    if (h.fullBrothers > 0) {
+      const share = fMul(oneThird, frac(h.fullBrothers, totalSharedCount));
+      workingRows.push({
+        id: 'fullBrothers',
+        label:
+          h.fullBrothers === 1 ? 'Öz Erkek Kardeş' : `Öz Erkek Kardeşler (${h.fullBrothers})`,
+        arabicLabel: 'الأخ الشقيق',
+        count: h.fullBrothers,
+        isSpouse: false,
+        basis: 'Müştereke (Hımâriyye Teşrîki)',
+        originalFraction: share,
+        finalFraction: share,
+        evidence:
+          'Hz. Ömer’in ikinci içtihadı, Şâfiî ve Mâlikî görüşü (anne bağıyla 1/3’e eşit ortaklık)',
+        note: 'Hanefî ve Hanbelî usûlünde öz erkek kardeşler asabe olup kalan bulunmadığından 0 alır.',
+      });
+    }
+    if (h.fullSisters > 0) {
+      const share = fMul(oneThird, frac(h.fullSisters, totalSharedCount));
+      workingRows.push({
+        id: 'fullSisters',
+        label: h.fullSisters === 1 ? 'Öz Kız Kardeş' : `Öz Kız Kardeşler (${h.fullSisters})`,
+        arabicLabel: 'الأخت الشقيقة',
+        count: h.fullSisters,
+        isSpouse: false,
+        basis: 'Müştereke (Hımâriyye Teşrîki)',
+        originalFraction: share,
+        finalFraction: share,
+        evidence:
+          'Müştereke teşrîki (anne bağı esas alındığından öz kız kardeşler de 1/3’e 1:1 eşit katılır)',
+      });
+    }
   } else {
-    // Standard Ashâbü'l-Ferâiz Fixed Shares
+    // =========================================================================
+    // STANDARD ASHÂBÜ'L-FERÂİZ FIXED SHARES
+    // =========================================================================
     if (h.hasSpouse) {
       const spouseShare =
         input.deceasedGender === 'female'
@@ -474,6 +766,10 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
           : totalSiblingsCount >= 2
             ? 'Nisâ 4/11 (İki veya daha fazla kardeş bulunduğu için 1/6 — hacb-ı noksan)'
             : 'Nisâ 4/11 (Çocuk ve çoklu kardeş olmadığı için 1/3)',
+        note:
+          !hasAnyDescendant && totalSiblingsCount >= 2 && (h.father || fullSiblingsBlockedByHanefiGrandfather)
+            ? 'Kardeşler baba/dede sebebiyle kendileri miras alamasalar bile annenin payını 1/3’ten 1/6’ya düşürürler.'
+            : undefined,
       });
     }
 
@@ -528,25 +824,49 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
       });
     }
 
+    // Maternal Brothers & Sisters (Equal 1:1 sharing!)
     if (maternalActive) {
-      const matShare = h.maternalSiblings === 1 ? frac(1, 6) : frac(1, 3);
-      workingRows.push({
-        id: 'maternalSiblings',
-        label:
-          h.maternalSiblings === 1
-            ? 'Anne Bir Kardeş'
-            : `Anne Bir Kardeşler (${h.maternalSiblings})`,
-        arabicLabel: 'الإخوة لأم',
-        count: h.maternalSiblings,
-        isSpouse: false,
-        basis: 'Ashâbü’l-Ferâiz (Farz)',
-        originalFraction: matShare,
-        finalFraction: matShare,
-        evidence:
-          h.maternalSiblings === 1
-            ? 'Nisâ 4/12 (Kelâle hâlinde tek anne bir kardeş 1/6)'
-            : 'Nisâ 4/12 (Birden fazla anne bir kardeş 1/3’te erkek-kadın eşit ortak)',
-      });
+      const matPool = totalMaternal === 1 ? frac(1, 6) : frac(1, 3);
+      if (h.maternalBrothers > 0) {
+        const mbShare = fMul(matPool, frac(h.maternalBrothers, totalMaternal));
+        workingRows.push({
+          id: 'maternalBrothers',
+          label:
+            h.maternalBrothers === 1
+              ? 'Anne Bir Erkek Kardeş'
+              : `Anne Bir Erkek Kardeşler (${h.maternalBrothers})`,
+          arabicLabel: 'الأخ لأم',
+          count: h.maternalBrothers,
+          isSpouse: false,
+          basis: 'Ashâbü’l-Ferâiz (Farz)',
+          originalFraction: mbShare,
+          finalFraction: mbShare,
+          evidence:
+            totalMaternal === 1
+              ? 'Nisâ 4/12 (Kelâle hâlinde tek anne bir kardeş 1/6)'
+              : 'Nisâ 4/12 (2+ anne bir kardeş 1/3’te erkek–kadın tamamen eşit 1:1 ortak)',
+        });
+      }
+      if (h.maternalSisters > 0) {
+        const msShare = fMul(matPool, frac(h.maternalSisters, totalMaternal));
+        workingRows.push({
+          id: 'maternalSisters',
+          label:
+            h.maternalSisters === 1
+              ? 'Anne Bir Kız Kardeş'
+              : `Anne Bir Kız Kardeşler (${h.maternalSisters})`,
+          arabicLabel: 'الأخت لأم',
+          count: h.maternalSisters,
+          isSpouse: false,
+          basis: 'Ashâbü’l-Ferâiz (Farz)',
+          originalFraction: msShare,
+          finalFraction: msShare,
+          evidence:
+            totalMaternal === 1
+              ? 'Nisâ 4/12 (Kelâle hâlinde tek anne bir kız kardeş 1/6)'
+              : 'Nisâ 4/12 (2+ anne bir kardeş 1/3’te erkek–kadın tamamen eşit 1:1 ortak)',
+        });
+      }
     }
 
     // Father fixed share if descendants exist
@@ -557,41 +877,36 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
         arabicLabel: 'الأب',
         count: 1,
         isSpouse: false,
-        basis: hasMaleDescendant ? 'Ashâbü’l-Ferâiz (Farz)' : 'Farz + Asabe',
+        basis: 'Ashâbü’l-Ferâiz (Farz)',
         originalFraction: frac(1, 6),
         finalFraction: frac(1, 6),
         evidence: hasMaleDescendant
           ? 'Nisâ 4/11 (Erkek fürû bulunduğu için sabit 1/6)'
-          : 'Nisâ 4/11 (Yalnızca kız fürû bulunduğundan 1/6 + varsa kalan asabe)',
+          : 'Nisâ 4/11 (Yalnızca kız fürû bulunduğundan sabit 1/6 + artan varsa asabe)',
       });
     }
 
-    // Check Cumhur Grandfather + Full/Paternal Siblings mode
-    const hasActiveNonMaternalSiblings =
-      (fullSiblingsActive && (h.fullBrothers > 0 || h.fullSisters > 0)) ||
-      paternalBrothersActive ||
-      paternalSistersActive;
-
-    const triggerCumhurGrandfather =
-      input.madhhabRule === 'cumhur' &&
-      grandfatherActive &&
-      !hasMaleDescendant &&
-      hasActiveNonMaternalSiblings;
-
+    // =========================================================================
+    // CUMHUR GRANDFATHER + FULL / PATERNAL SIBLINGS (with el-Muâdde)
+    // =========================================================================
     if (triggerCumhurGrandfather) {
       isCumhurGrandfatherMode = true;
-      specialCaseBanner =
-        'Cumhur (Şâfiî / Mâlikî · Zeyd b. Sâbit) Dede–Kardeşler Usûlü: Dede kardeşleri hacbetmez; mukâseme, (kalanın) 1/3’ü veya 1/6 seçeneklerinden dede lehine en yüksek pay seçilir.';
+      const hasBothFullAndPaternal =
+        (h.fullBrothers > 0 || h.fullSisters > 0) &&
+        (h.paternalBrothers > 0 || h.paternalSisters > 0);
+
+      specialCaseBanner = hasBothFullAndPaternal
+        ? 'Cumhur (Şâfiî / Mâlikî · Zeyd b. Sâbit) Dede–Kardeşler ve el-Muâdde Usûlü: Dede kardeşleri hacbetmez; baba bir kardeşler dedenin hissesini belirlemek için sayıma (muâdde) katılır, ardından öz kardeşler kendi haklarını öncelikle alır.'
+        : 'Cumhur (Şâfiî / Mâlikî · Zeyd b. Sâbit) Dede–Kardeşler Usûlü: Dede kardeşleri hacbetmez; mukâseme, (kalanın) 1/3’ü veya 1/6 seçeneklerinden dede lehine en yüksek pay seçilir.';
 
       const otherFixedSum = workingRows.reduce((acc, r) => fAdd(acc, r.originalFraction), ZERO);
       const hasOtherFixed = fCmp(otherFixedSum, ZERO) > 0;
       const remBeforeGF = fCmp(ONE, otherFixedSum) > 0 ? fSub(ONE, otherFixedSum) : ZERO;
 
-      // Count units for mukâseme: grandfather = 2 units; full & paternal brothers = 2, sisters = 1
-      const sibUnits =
-        (fullSiblingsActive ? h.fullBrothers * 2 + h.fullSisters : 0) +
-        (paternalBrothersActive ? h.paternalBrothers * 2 : 0) +
-        (paternalSistersActive ? h.paternalSisters : 0);
+      // In Zeyd b. Sâbit el-Muâdde, ALL full + paternal siblings count against the grandfather
+      const fullUnits = h.fullBrothers * 2 + h.fullSisters;
+      const patUnits = h.paternalBrothers * 2 + h.paternalSisters;
+      const sibUnits = fullUnits + patUnits;
       const totalMukUnits = 2 + sibUnits;
 
       let gfShare: Frac;
@@ -620,7 +935,8 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
         }
         if (fCmp(mukOfRem, gfShare) > 0) {
           gfShare = mukOfRem;
-          gfMethodNote = 'Kalan tereke üzerinde kardeşlerle mukâseme dede için en avantajlı seçenektir.';
+          gfMethodNote =
+            'Kalan tereke üzerinde kardeşlerle mukâseme dede için en avantajlı seçenektir.';
         }
       }
 
@@ -637,97 +953,269 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
         note: gfMethodNote,
       });
 
-      const remAfterGF = fSub(remBeforeGF, gfShare);
-      if (fCmp(remAfterGF, ZERO) > 0) {
-        // Distribute remaining among full siblings first if full brothers exist, else proportional 2:1
-        const activeFullUnits = fullSiblingsActive ? h.fullBrothers * 2 + h.fullSisters : 0;
-        if (fullSiblingsActive && h.fullBrothers > 0) {
-          if (h.fullBrothers > 0) {
-            const share = fMul(remAfterGF, frac(h.fullBrothers * 2, activeFullUnits));
-            workingRows.push({
-              id: 'fullBrothers',
-              label: h.fullBrothers === 1 ? 'Öz Erkek Kardeş' : `Öz Erkek Kardeşler (${h.fullBrothers})`,
-              arabicLabel: 'الأخ الشقيق',
-              count: h.fullBrothers,
-              isSpouse: false,
-              basis: 'Mukâseme (Cumhur Dede Usûlü)',
-              originalFraction: share,
-              finalFraction: share,
-              evidence: 'Dede ile paylaşım sonrası asabe hissesi (2:1 oranı)',
-            });
-          }
-          if (h.fullSisters > 0) {
-            const share = fMul(remAfterGF, frac(h.fullSisters, activeFullUnits));
-            workingRows.push({
-              id: 'fullSisters',
-              label: h.fullSisters === 1 ? 'Öz Kız Kardeş' : `Öz Kız Kardeşler (${h.fullSisters})`,
-              arabicLabel: 'الأخت الشقيقة',
-              count: h.fullSisters,
-              isSpouse: false,
-              basis: 'Mukâseme (Cumhur Dede Usûlü)',
-              originalFraction: share,
-              finalFraction: share,
-              evidence: 'Öz erkek kardeşle asabe bi’l-gayr (2:1 oranı)',
-            });
-          }
+      const remAfterGF = fCmp(remBeforeGF, gfShare) > 0 ? fSub(remBeforeGF, gfShare) : ZERO;
+
+      if (fCmp(remAfterGF, ZERO) <= 0) {
+        // Grandfather's 1/6 + fixed shares exhausted the estate (istiğrâk)
+        const pushExhausted = (id: string, label: string, count: number) => {
+          blockedHeirs.push({
+            id,
+            label,
+            count,
+            blockedBy: 'Ashâbü’l-Ferâiz ve Dede (İstiğrâk)',
+            reason:
+              'Sabit paylar ve dedenin asgarî 1/6 hissesi terekeyi doldurduğu için kardeşlere arta kalan pay kalmadı.',
+          });
+        };
+        if (h.fullBrothers > 0) pushExhausted('fullBrothers', 'Öz Erkek Kardeş', h.fullBrothers);
+        if (h.fullSisters > 0) pushExhausted('fullSisters', 'Öz Kız Kardeş', h.fullSisters);
+        if (h.paternalBrothers > 0)
+          pushExhausted('paternalBrothers', 'Baba Bir Erkek Kardeş', h.paternalBrothers);
+        if (h.paternalSisters > 0)
+          pushExhausted('paternalSisters', 'Baba Bir Kız Kardeş', h.paternalSisters);
+      } else if (h.fullBrothers > 0) {
+        // Case A: Full brothers take all of remAfterGF with full sisters (2:1); paternal siblings blocked after muâdde
+        const fbShare = fMul(remAfterGF, frac(h.fullBrothers * 2, fullUnits));
+        workingRows.push({
+          id: 'fullBrothers',
+          label:
+            h.fullBrothers === 1 ? 'Öz Erkek Kardeş' : `Öz Erkek Kardeşler (${h.fullBrothers})`,
+          arabicLabel: 'الأخ الشقيق',
+          count: h.fullBrothers,
+          isSpouse: false,
+          basis: 'Mukâseme (Cumhur Dede Usûlü)',
+          originalFraction: fbShare,
+          finalFraction: fbShare,
+          evidence: 'Dede ile paylaşım sonrası asabe hissesi (2:1 oranı)',
+        });
+        if (h.fullSisters > 0) {
+          const fsShare = fMul(remAfterGF, frac(h.fullSisters, fullUnits));
+          workingRows.push({
+            id: 'fullSisters',
+            label: h.fullSisters === 1 ? 'Öz Kız Kardeş' : `Öz Kız Kardeşler (${h.fullSisters})`,
+            arabicLabel: 'الأخت الشقيقة',
+            count: h.fullSisters,
+            isSpouse: false,
+            basis: 'Mukâseme (Cumhur Dede Usûlü)',
+            originalFraction: fsShare,
+            finalFraction: fsShare,
+            evidence: 'Öz erkek kardeşle asabe bi’l-gayr (2:1 oranı)',
+          });
+        }
+        if (h.paternalBrothers > 0) {
+          blockedHeirs.push({
+            id: 'paternalBrothers',
+            label: 'Baba Bir Erkek Kardeş',
+            count: h.paternalBrothers,
+            blockedBy: 'Öz Erkek Kardeş (Muâdde sonrası)',
+            reason:
+              'el-Muâdde kuralıyla dedenin payını azaltmak için sayıma katıldı, ardından öz erkek kardeş tarafından hacbedildi.',
+          });
+        }
+        if (h.paternalSisters > 0) {
+          blockedHeirs.push({
+            id: 'paternalSisters',
+            label: 'Baba Bir Kız Kardeş',
+            count: h.paternalSisters,
+            blockedBy: 'Öz Erkek Kardeş (Muâdde sonrası)',
+            reason:
+              'el-Muâdde kuralıyla dedenin payını azaltmak için sayıma katıldı, ardından öz erkek kardeş tarafından hacbedildi.',
+          });
+        }
+      } else if (h.fullSisters > 0 && hasFemaleDescendant) {
+        // Case B: Full sisters asabe mea'l-gayr take all of remAfterGF; paternal siblings blocked after muâdde
+        workingRows.push({
+          id: 'fullSisters',
+          label: h.fullSisters === 1 ? 'Öz Kız Kardeş' : `Öz Kız Kardeşler (${h.fullSisters})`,
+          arabicLabel: 'الأخت الشقيقة',
+          count: h.fullSisters,
+          isSpouse: false,
+          basis: 'Asabe mea’l-Gayr',
+          originalFraction: remAfterGF,
+          finalFraction: remAfterGF,
+          evidence: 'Kız çocukla birlikte asabe mea’l-gayr olarak dededen arta kalanın tamamını alır',
+        });
+        if (h.paternalBrothers > 0) {
+          blockedHeirs.push({
+            id: 'paternalBrothers',
+            label: 'Baba Bir Erkek Kardeş',
+            count: h.paternalBrothers,
+            blockedBy: 'Öz Kız Kardeş (Asabe mea’l-gayr · Muâdde sonrası)',
+            reason:
+              'Muâdde hesabına katıldıktan sonra kız çocuklarla asabe olan öz kız kardeş tarafından hacbedildi.',
+          });
+        }
+        if (h.paternalSisters > 0) {
+          blockedHeirs.push({
+            id: 'paternalSisters',
+            label: 'Baba Bir Kız Kardeş',
+            count: h.paternalSisters,
+            blockedBy: 'Öz Kız Kardeş (Asabe mea’l-gayr · Muâdde sonrası)',
+            reason:
+              'Muâdde hesabına katıldıktan sonra kız çocuklarla asabe olan öz kız kardeş tarafından hacbedildi.',
+          });
+        }
+      } else if (h.fullSisters > 0) {
+        // Case C: Full sisters without full brothers and without female descendants
+        if (patUnits === 0) {
+          workingRows.push({
+            id: 'fullSisters',
+            label: h.fullSisters === 1 ? 'Öz Kız Kardeş' : `Öz Kız Kardeşler (${h.fullSisters})`,
+            arabicLabel: 'الأخت الشقيقة',
+            count: h.fullSisters,
+            isSpouse: false,
+            basis: 'Mukâseme (Cumhur Dede Usûlü)',
+            originalFraction: remAfterGF,
+            finalFraction: remAfterGF,
+            evidence: 'Dede ile mukâseme sonrası öz kız kardeş(ler)in payı',
+          });
         } else {
-          // Sisters or paternal siblings
-          const patUnits =
-            (paternalBrothersActive ? h.paternalBrothers * 2 : 0) +
-            (paternalSistersActive ? h.paternalSisters : 0);
-          const combinedUnits = activeFullUnits + patUnits;
-          if (fullSiblingsActive && h.fullSisters > 0) {
-            const share = fMul(remAfterGF, frac(h.fullSisters, combinedUnits));
-            workingRows.push({
-              id: 'fullSisters',
-              label: h.fullSisters === 1 ? 'Öz Kız Kardeş' : `Öz Kız Kardeşler (${h.fullSisters})`,
-              arabicLabel: 'الأخت الشقيقة',
-              count: h.fullSisters,
-              isSpouse: false,
-              basis: 'Mukâseme (Cumhur Dede Usûlü)',
-              originalFraction: share,
-              finalFraction: share,
-              evidence: 'Dede ile mukâseme sonrası öz kız kardeş payı',
-            });
+          // el-Muâdde: Full sister(s) first take up to 1/2 (if 1) or 2/3 (if 2+), surplus passes to paternal siblings
+          const ceiling = h.fullSisters === 1 ? frac(1, 2) : frac(2, 3);
+          const fsActual = fMin(remAfterGF, ceiling);
+          workingRows.push({
+            id: 'fullSisters',
+            label: h.fullSisters === 1 ? 'Öz Kız Kardeş' : `Öz Kız Kardeşler (${h.fullSisters})`,
+            arabicLabel: 'الأخت الشقيقة',
+            count: h.fullSisters,
+            isSpouse: false,
+            basis: 'Mukâseme (Cumhur Dede Usûlü)',
+            originalFraction: fsActual,
+            finalFraction: fsActual,
+            evidence:
+              h.fullSisters === 1
+                ? 'el-Muâdde kuralı: Dede hissesini aldıktan sonra tek öz kız kardeş öncelikle 1/2 tavanına kadar payını alır'
+                : 'el-Muâdde kuralı: Dede hissesini aldıktan sonra 2+ öz kız kardeş öncelikle 2/3 tavanına kadar payını alır',
+          });
+
+          const remAfterFullSisters = fSub(remAfterGF, fsActual);
+          if (fCmp(remAfterFullSisters, ZERO) > 0) {
+            if (h.paternalBrothers > 0) {
+              const pbShare = fMul(remAfterFullSisters, frac(h.paternalBrothers * 2, patUnits));
+              workingRows.push({
+                id: 'paternalBrothers',
+                label:
+                  h.paternalBrothers === 1
+                    ? 'Baba Bir Erkek Kardeş'
+                    : `Baba Bir Erkek Kardeşler (${h.paternalBrothers})`,
+                arabicLabel: 'الأخ لأب',
+                count: h.paternalBrothers,
+                isSpouse: false,
+                basis: 'Mukâseme (Cumhur Dede Usûlü)',
+                originalFraction: pbShare,
+                finalFraction: pbShare,
+                evidence: 'el-Muâdde sonrası öz kız kardeşten arta kalan bakiye (2:1 oranı)',
+              });
+              if (h.paternalSisters > 0) {
+                const psShare = fMul(remAfterFullSisters, frac(h.paternalSisters, patUnits));
+                workingRows.push({
+                  id: 'paternalSisters',
+                  label:
+                    h.paternalSisters === 1
+                      ? 'Baba Bir Kız Kardeş'
+                      : `Baba Bir Kız Kardeşler (${h.paternalSisters})`,
+                  arabicLabel: 'الأخت لأب',
+                  count: h.paternalSisters,
+                  isSpouse: false,
+                  basis: 'Mukâseme (Cumhur Dede Usûlü)',
+                  originalFraction: psShare,
+                  finalFraction: psShare,
+                  evidence: 'el-Muâdde sonrası baba bir erkek kardeşle asabe bi’l-gayr (1:2)',
+                });
+              }
+            } else if (h.paternalSisters > 0) {
+              if (h.fullSisters >= 2) {
+                blockedHeirs.push({
+                  id: 'paternalSisters',
+                  label: 'Baba Bir Kız Kardeş',
+                  count: h.paternalSisters,
+                  blockedBy: 'İki veya daha fazla öz kız kardeş (Muâdde sonrası)',
+                  reason:
+                    'Öz kız kardeşler 2/3 tavanını doldurduğundan ve baba bir erkek kardeş olmadığından pay alamaz.',
+                });
+              } else {
+                const psActual = fMin(remAfterFullSisters, frac(1, 6));
+                workingRows.push({
+                  id: 'paternalSisters',
+                  label:
+                    h.paternalSisters === 1
+                      ? 'Baba Bir Kız Kardeş'
+                      : `Baba Bir Kız Kardeşler (${h.paternalSisters})`,
+                  arabicLabel: 'الأخت لأب',
+                  count: h.paternalSisters,
+                  isSpouse: false,
+                  basis: 'Mukâseme (Cumhur Dede Usûlü)',
+                  originalFraction: psActual,
+                  finalFraction: psActual,
+                  evidence:
+                    'el-Muâdde sonrası tek öz kız kardeşin 1/2 hissesinden arta kalan bakiye (en fazla 1/6 tekmile)',
+                });
+              }
+            }
+          } else {
+            if (h.paternalBrothers > 0) {
+              blockedHeirs.push({
+                id: 'paternalBrothers',
+                label: 'Baba Bir Erkek Kardeş',
+                count: h.paternalBrothers,
+                blockedBy: 'Öz Kız Kardeş (Muâdde sonrası bakiye kalmadı)',
+                reason:
+                  'el-Muâdde hesabına katıldı; ancak dede ve öz kız kardeş paylarını aldıktan sonra arta kalan bakiye bulunmadı.',
+              });
+            }
+            if (h.paternalSisters > 0) {
+              blockedHeirs.push({
+                id: 'paternalSisters',
+                label: 'Baba Bir Kız Kardeş',
+                count: h.paternalSisters,
+                blockedBy: 'Öz Kız Kardeş (Muâdde sonrası bakiye kalmadı)',
+                reason:
+                  'el-Muâdde hesabına katıldı; ancak dede ve öz kız kardeş paylarını aldıktan sonra arta kalan bakiye bulunmadı.',
+              });
+            }
           }
-          if (paternalBrothersActive) {
-            const share = fMul(remAfterGF, frac(h.paternalBrothers * 2, combinedUnits));
-            workingRows.push({
-              id: 'paternalBrothers',
-              label:
-                h.paternalBrothers === 1
-                  ? 'Baba Bir Erkek Kardeş'
-                  : `Baba Bir Erkek Kardeşler (${h.paternalBrothers})`,
-              arabicLabel: 'الأخ لأب',
-              count: h.paternalBrothers,
-              isSpouse: false,
-              basis: 'Mukâseme (Cumhur Dede Usûlü)',
-              originalFraction: share,
-              finalFraction: share,
-              evidence: 'Dede ile mukâseme sonrası baba bir erkek kardeş payı',
-            });
-          }
-          if (paternalSistersActive) {
-            const share = fMul(remAfterGF, frac(h.paternalSisters, combinedUnits));
-            workingRows.push({
-              id: 'paternalSisters',
-              label:
-                h.paternalSisters === 1
-                  ? 'Baba Bir Kız Kardeş'
-                  : `Baba Bir Kız Kardeşler (${h.paternalSisters})`,
-              arabicLabel: 'الأخت لأب',
-              count: h.paternalSisters,
-              isSpouse: false,
-              basis: 'Mukâseme (Cumhur Dede Usûlü)',
-              originalFraction: share,
-              finalFraction: share,
-              evidence: 'Dede ile mukâseme sonrası baba bir kız kardeş payı',
-            });
-          }
+        }
+      } else {
+        // Case D: Only paternal siblings with grandfather
+        if (h.paternalBrothers > 0) {
+          const pbShare = fMul(remAfterGF, frac(h.paternalBrothers * 2, patUnits));
+          workingRows.push({
+            id: 'paternalBrothers',
+            label:
+              h.paternalBrothers === 1
+                ? 'Baba Bir Erkek Kardeş'
+                : `Baba Bir Erkek Kardeşler (${h.paternalBrothers})`,
+            arabicLabel: 'الأخ لأب',
+            count: h.paternalBrothers,
+            isSpouse: false,
+            basis: 'Mukâseme (Cumhur Dede Usûlü)',
+            originalFraction: pbShare,
+            finalFraction: pbShare,
+            evidence: 'Dede ile mukâseme sonrası baba bir erkek kardeş payı',
+          });
+        }
+        if (h.paternalSisters > 0) {
+          const psShare = fMul(remAfterGF, frac(h.paternalSisters, patUnits));
+          workingRows.push({
+            id: 'paternalSisters',
+            label:
+              h.paternalSisters === 1
+                ? 'Baba Bir Kız Kardeş'
+                : `Baba Bir Kız Kardeşler (${h.paternalSisters})`,
+            arabicLabel: 'الأخت لأب',
+            count: h.paternalSisters,
+            isSpouse: false,
+            basis: 'Mukâseme (Cumhur Dede Usûlü)',
+            originalFraction: psShare,
+            finalFraction: psShare,
+            evidence: 'Dede ile mukâseme sonrası baba bir kız kardeş payı',
+          });
         }
       }
     } else {
-      // Standard Grandfather fixed share if descendants exist
+      // =======================================================================
+      // STANDARD NON-GRANDFATHER-MUKASEME PATH
+      // =======================================================================
       if (grandfatherActive && hasAnyDescendant) {
         workingRows.push({
           id: 'grandfather',
@@ -735,10 +1223,10 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
           arabicLabel: 'الجد',
           count: 1,
           isSpouse: false,
-          basis: hasMaleDescendant ? 'Ashâbü’l-Ferâiz (Farz)' : 'Farz + Asabe',
+          basis: 'Ashâbü’l-Ferâiz (Farz)',
           originalFraction: frac(1, 6),
           finalFraction: frac(1, 6),
-          evidence: 'Baba bulunmadığında babanın yerine geçerek 1/6 (+ varsa kalan asabe)',
+          evidence: 'Baba bulunmadığında babanın yerine geçerek 1/6 (+ artan varsa asabe)',
         });
       }
 
@@ -945,13 +1433,19 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
             basis: 'Asabe mea’l-Gayr',
             originalFraction: remainder,
             finalFraction: remainder,
-            evidence: 'Buhârî, Ferâiz, 12 ("Kız kardeşleri kızlarla birlikte asabe kılın" kaidesi)',
+            evidence:
+              'Buhârî, Ferâiz, 12 ("Kız kardeşleri kızlarla birlikte asabe kılın" kaidesi)',
+            note: 'Öz kız kardeş, kız çocuklarla birlikte asabe olarak öz erkek kardeş hükmüne geçer ve baba bir kardeşleri hacbeder.',
           });
         }
         // Priority 7: Paternal Brothers (+ Paternal Sisters)
         else if (paternalBrothersActive) {
           const totalUnits = h.paternalBrothers * 2 + (paternalSistersActive ? h.paternalSisters : 0);
           const pbShare = fMul(remainder, frac(h.paternalBrothers * 2, totalUnits));
+          if (isAhulMubarek) {
+            specialCaseBanner =
+              'el-Ahü’l-Mübârek (Kutlu Kardeş) Kuralı: İki veya daha fazla öz kız kardeş 2/3 payı doldurduğu için normalde düşecek olan baba bir kız kardeş, yanında baba bir erkek kardeş bulunduğu için asabe bi’l-gayr sıfatıyla mirasa ortak olmuştur.';
+          }
           workingRows.push({
             id: 'paternalBrothers',
             label:
@@ -965,6 +1459,9 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
             originalFraction: pbShare,
             finalFraction: pbShare,
             evidence: 'Nisâ 4/176 (Öz erkek kardeş bulunmadığında baba bir kardeş asabedir)',
+            note: isAhulMubarek
+              ? 'el-Ahü’l-Mübârek: Baba bir kız kardeşini düşmekten kurtararak kalan terekeyi 2:1 paylaştırır.'
+              : undefined,
           });
           if (paternalSistersActive) {
             const psShare = fMul(remainder, frac(h.paternalSisters, totalUnits));
@@ -981,6 +1478,9 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
               originalFraction: psShare,
               finalFraction: psShare,
               evidence: 'Baba bir erkek kardeşle birlikte asabe bi’l-gayr (2:1)',
+              note: isAhulMubarek
+                ? 'İki+ öz kız kardeş varken baba bir erkek kardeş sayesinde (el-Ahü’l-Mübârek) mirastan pay aldı.'
+                : undefined,
             });
           }
         }
@@ -1001,66 +1501,134 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
             evidence: 'Kız çocukların yanında öz kardeş bulunmadığında asabe mea’l-gayr',
           });
         }
+      } else {
+        // Remainder <= 0 (İstiğrâk): Report any unblocked asabe siblings explicitly so they never vanish silently
+        const istigrakSuffix = isMusterakeCandidate
+          ? ' Hanefî ve Hanbelî usûlünde öz kardeşlere bakiye kalmaz; Cumhur (Şâfiî/Mâlikî) usûlüne geçerek el-Müştereke (Hımâriyye) ortaklığını görebilirsiniz.'
+          : ' Ashâbü’l-ferâiz payları terekeyi tamamen doldurduğu (istiğrâk) için asabe olarak arta kalan hisse bulunmamaktadır.';
+
+        if (fullSiblingsActive && h.fullBrothers > 0) {
+          blockedHeirs.push({
+            id: 'fullBrothers',
+            label: 'Öz Erkek Kardeş',
+            count: h.fullBrothers,
+            blockedBy: isMusterakeCandidate
+              ? 'Ashâbü’l-Ferâiz (İstiğrâk · Müştereke)'
+              : 'Ashâbü’l-Ferâiz (İstiğrâk)',
+            reason: `Sabit payların toplamı terekeyi doldurdu (${formatFrac(sumFixed)}).${istigrakSuffix}`,
+          });
+          if (h.fullSisters > 0) {
+            blockedHeirs.push({
+              id: 'fullSisters',
+              label: 'Öz Kız Kardeş',
+              count: h.fullSisters,
+              blockedBy: isMusterakeCandidate
+                ? 'Ashâbü’l-Ferâiz (İstiğrâk · Müştereke)'
+                : 'Ashâbü’l-Ferâiz (İstiğrâk)',
+              reason: `Öz erkek kardeşle asabe olduğundan sabit paylar terekeyi doldurunca bakiye kalmadı.${istigrakSuffix}`,
+            });
+          }
+        } else if (fullSistersAsabeMealGayr) {
+          blockedHeirs.push({
+            id: 'fullSisters',
+            label: 'Öz Kız Kardeş (Asabe mea’l-gayr)',
+            count: h.fullSisters,
+            blockedBy: 'Ashâbü’l-Ferâiz (İstiğrâk)',
+            reason:
+              'Kız çocuklarla asabe mea’l-gayr konumundadır; sabit paylar terekeyi doldurduğu için bakiye kalmadı.',
+          });
+        } else if (paternalBrothersActive) {
+          blockedHeirs.push({
+            id: 'paternalBrothers',
+            label: 'Baba Bir Erkek Kardeş',
+            count: h.paternalBrothers,
+            blockedBy: 'Ashâbü’l-Ferâiz (İstiğrâk)',
+            reason:
+              'Sabit payların toplamı terekeyi doldurduğu (istiğrâk) için baba bir erkek kardeş asabe olarak pay alamaz.',
+          });
+          if (paternalSistersActive) {
+            blockedHeirs.push({
+              id: 'paternalSisters',
+              label: 'Baba Bir Kız Kardeş',
+              count: h.paternalSisters,
+              blockedBy: 'Ashâbü’l-Ferâiz (İstiğrâk)',
+              reason:
+                'Baba bir erkek kardeşle asabe bi’l-gayr konumunda olduğundan sabit paylar terekeyi doldurunca bakiye kalmadı (bu durum klasik ferâizde el-Ahü’l-Meş’ûm / uğursuz kardeş örneğidir).',
+            });
+          }
+        } else if (paternalSistersAsabeMealGayr) {
+          blockedHeirs.push({
+            id: 'paternalSisters',
+            label: 'Baba Bir Kız Kardeş (Asabe mea’l-gayr)',
+            count: h.paternalSisters,
+            blockedBy: 'Ashâbü’l-Ferâiz (İstiğrâk)',
+            reason:
+              'Kız çocuklarla asabe mea’l-gayr konumundadır; sabit paylar terekeyi doldurduğu için bakiye kalmadı.',
+          });
+        }
       }
     }
   }
 
   // Compute Asl-ı Mes'ele (LCM of original denominators)
-  const aslMesela = workingRows.reduce((acc, row) => lcm(acc, row.originalFraction.d), 1);
+  const aslMesela =
+    forcedAslMesela ?? workingRows.reduce((acc, row) => lcm(acc, row.originalFraction.d), 1);
   const rawTotal = workingRows.reduce((acc, row) => fAdd(acc, row.originalFraction), ZERO);
 
-  let isAvl = false;
+  let isAvl = forcedIsAvl;
   let isRedd = false;
-  let finalDenominator = aslMesela;
+  let finalDenominator = forcedFinalDenominator ?? aslMesela;
   let unallocatedFraction = ZERO;
   let unallocatedNote: string | null = null;
 
-  // Handle Avl (sum > 1)
-  if (fCmp(rawTotal, ONE) > 0) {
-    isAvl = true;
-    const totalUnits = Math.round((rawTotal.n * aslMesela) / rawTotal.d);
-    finalDenominator = totalUnits;
-    for (const row of workingRows) {
-      const units = Math.round((row.originalFraction.n * aslMesela) / row.originalFraction.d);
-      row.finalFraction = frac(units, totalUnits);
-      row.note = `Avl sebebiyle payda ${aslMesela}’dan ${totalUnits}’e çıkarılarak orantılı azaltıldı (${formatFrac(row.originalFraction)} → ${formatFrac(row.finalFraction)}).`;
-    }
-    specialCaseBanner =
-      specialCaseBanner ??
-      `Avl Uygulaması: Ashâbü’l-ferâiz paylarının toplamı (${formatFrac(rawTotal)}) terekeyi aştığı için asl-ı mes’ele ${aslMesela}’dan ${totalUnits}’e çıkarılarak bütün paylar eşit oranda küçültüldü.`;
-  }
-  // Handle Redd (sum < 1 and no Asabe consumed the remainder)
-  else if (workingRows.length > 0 && fCmp(rawTotal, ONE) < 0) {
-    const nonSpouseRows = workingRows.filter((r) => !r.isSpouse);
-    const spouseRow = workingRows.find((r) => r.isSpouse);
-
-    if (nonSpouseRows.length > 0) {
-      isRedd = true;
-      const spouseShare = spouseRow ? spouseRow.originalFraction : ZERO;
-      const nonSpouseSum = nonSpouseRows.reduce((acc, r) => fAdd(acc, r.originalFraction), ZERO);
-      const distributableToNonSpouse = fSub(ONE, spouseShare);
-
-      for (const row of nonSpouseRows) {
-        const ratio = fDiv(row.originalFraction, nonSpouseSum);
-        row.finalFraction = fMul(distributableToNonSpouse, ratio);
-        row.basis = 'Farz + Redd';
-        row.note = `Asabe bulunmadığından artan pay eşler dışındaki ashâbü’l-ferâize hisseleri oranında iade edildi (${formatFrac(row.originalFraction)} → ${formatFrac(row.finalFraction)}).`;
+  if (!isEkderiyye) {
+    // Handle Avl (sum > 1)
+    if (fCmp(rawTotal, ONE) > 0) {
+      isAvl = true;
+      const totalUnits = Math.round((rawTotal.n * aslMesela) / rawTotal.d);
+      finalDenominator = totalUnits;
+      for (const row of workingRows) {
+        const units = Math.round((row.originalFraction.n * aslMesela) / row.originalFraction.d);
+        row.finalFraction = frac(units, totalUnits);
+        row.note = `Avl sebebiyle payda ${aslMesela}’dan ${totalUnits}’e çıkarılarak orantılı azaltıldı (${formatFrac(row.originalFraction)} → ${formatFrac(row.finalFraction)}).`;
       }
-
-      finalDenominator = workingRows.reduce((acc, row) => lcm(acc, row.finalFraction.d), 1);
       specialCaseBanner =
         specialCaseBanner ??
-        `Redd Uygulaması: Sabit paylar toplamı (${formatFrac(rawTotal)}) terekenin altında kalıp asabe bulunmadığından, artan ${formatFrac(fSub(ONE, rawTotal))} pay kan bağı taşıyan ashâbü’l-ferâize hisseleri oranında iade edildi.`;
-    } else if (spouseRow) {
-      unallocatedFraction = fSub(ONE, spouseRow.originalFraction);
-      unallocatedNote = `Terekede yalnızca eş bulunduğundan eşin sabit payı (${formatFrac(spouseRow.originalFraction)}) ayrılmıştır. Kalan ${formatFrac(unallocatedFraction)} kısım klasik fıkıhta zevü’l-erhâm akrabalarına (yoksa beytülmâle), çağdaş miras kanunlarında ise başka akraba yoksa eşe intikal eder.`;
+        `Avl Uygulaması: Ashâbü’l-ferâiz paylarının toplamı (${formatFrac(rawTotal)}) terekeyi aştığı için asl-ı mes’ele ${aslMesela}’dan ${totalUnits}’e çıkarılarak bütün paylar eşit oranda küçültüldü.`;
     }
-  } else if (workingRows.length === 0) {
-    unallocatedFraction = ONE;
-    unallocatedNote =
-      'Seçili ashâbü’l-ferâiz veya asabe vârisi bulunmamaktadır. Tereke sırasıyla zevü’l-erhâm akrabalarına, yoksa kamu hazinesine (beytülmâl) intikal eder.';
-  } else {
-    finalDenominator = workingRows.reduce((acc, row) => lcm(acc, row.finalFraction.d), 1);
+    // Handle Redd (sum < 1 and no Asabe consumed the remainder)
+    else if (workingRows.length > 0 && fCmp(rawTotal, ONE) < 0) {
+      const nonSpouseRows = workingRows.filter((r) => !r.isSpouse);
+      const spouseRow = workingRows.find((r) => r.isSpouse);
+
+      if (nonSpouseRows.length > 0) {
+        isRedd = true;
+        const spouseShare = spouseRow ? spouseRow.originalFraction : ZERO;
+        const nonSpouseSum = nonSpouseRows.reduce((acc, r) => fAdd(acc, r.originalFraction), ZERO);
+        const distributableToNonSpouse = fSub(ONE, spouseShare);
+
+        for (const row of nonSpouseRows) {
+          const ratio = fDiv(row.originalFraction, nonSpouseSum);
+          row.finalFraction = fMul(distributableToNonSpouse, ratio);
+          row.basis = 'Farz + Redd';
+          row.note = `Asabe bulunmadığından artan pay eşler dışındaki ashâbü’l-ferâize hisseleri oranında iade edildi (${formatFrac(row.originalFraction)} → ${formatFrac(row.finalFraction)}).`;
+        }
+
+        finalDenominator = workingRows.reduce((acc, row) => lcm(acc, row.finalFraction.d), 1);
+        specialCaseBanner =
+          specialCaseBanner ??
+          `Redd Uygulaması: Sabit paylar toplamı (${formatFrac(rawTotal)}) terekenin altında kalıp asabe bulunmadığından, artan ${formatFrac(fSub(ONE, rawTotal))} pay kan bağı taşıyan ashâbü’l-ferâize hisseleri oranında iade edildi.`;
+      } else if (spouseRow) {
+        unallocatedFraction = fSub(ONE, spouseRow.originalFraction);
+        unallocatedNote = `Terekede yalnızca eş bulunduğundan eşin sabit payı (${formatFrac(spouseRow.originalFraction)}) ayrılmıştır. Kalan ${formatFrac(unallocatedFraction)} kısım klasik fıkıhta zevü’l-erhâm akrabalarına (yoksa beytülmâle), çağdaş miras kanunlarında ise başka akraba yoksa eşe intikal eder.`;
+      }
+    } else if (workingRows.length === 0) {
+      unallocatedFraction = ONE;
+      unallocatedNote =
+        'Seçili ashâbü’l-ferâiz veya asabe vârisi bulunmamaktadır. Tereke sırasıyla zevü’l-erhâm akrabalarına, yoksa kamu hazinesine (beytülmâl) intikal eder.';
+    } else {
+      finalDenominator = workingRows.reduce((acc, row) => lcm(acc, row.finalFraction.d), 1);
+    }
   }
 
   const shares: HeirShareRow[] = workingRows.map((row) => {
@@ -1100,6 +1668,10 @@ export function calculateFeraiz(input: FeraizInput): FeraizResult {
     isRedd,
     isOmeriyyeteyn,
     isCumhurGrandfatherMode,
+    isMusterake,
+    isEkderiyye,
+    hasMadhhabDifference,
+    madhhabDifferenceHint,
     specialCaseBanner,
     shares,
     blockedHeirs,
@@ -1124,7 +1696,8 @@ export const EMPTY_HEIRS: FeraizHeirCounts = {
   fullSisters: 0,
   paternalBrothers: 0,
   paternalSisters: 0,
-  maternalSiblings: 0,
+  maternalBrothers: 0,
+  maternalSisters: 0,
 };
 
 export const FERAIZ_PRESETS: FeraizPreset[] = [
@@ -1150,8 +1723,105 @@ export const FERAIZ_PRESETS: FeraizPreset[] = [
     },
   },
   {
+    id: 'kardesler-asabe-2-1',
+    title: 'Öz Kardeşler (2:1)',
+    subtitle: 'Anne + 1 Öz Erkek + 2 Öz Kız Kardeş',
+    input: {
+      deceasedGender: 'male',
+      madhhabRule: 'hanefi',
+      estateAmount: 1200000,
+      funeralCost: 0,
+      debts: 0,
+      bequest: 0,
+      heirs: {
+        ...EMPTY_HEIRS,
+        mother: true,
+        fullBrothers: 1,
+        fullSisters: 2,
+      },
+    },
+  },
+  {
+    id: 'asabe-meal-gayr',
+    title: 'Asabe mea’l-Gayr',
+    subtitle: '1 Kız + 1 Öz Kız Kardeş + 1 Baba Bir Erkek',
+    input: {
+      deceasedGender: 'male',
+      madhhabRule: 'hanefi',
+      estateAmount: 1000000,
+      funeralCost: 0,
+      debts: 0,
+      bequest: 0,
+      heirs: {
+        ...EMPTY_HEIRS,
+        daughters: 1,
+        fullSisters: 1,
+        paternalBrothers: 1,
+      },
+    },
+  },
+  {
+    id: 'musterake-himariyye',
+    title: 'Müştereke (Hımâriyye)',
+    subtitle: 'Koca + Anne + 2 Anne Bir + 2 Öz Erkek Kardeş',
+    input: {
+      deceasedGender: 'female',
+      madhhabRule: 'cumhur',
+      estateAmount: 1200000,
+      funeralCost: 0,
+      debts: 0,
+      bequest: 0,
+      heirs: {
+        ...EMPTY_HEIRS,
+        hasSpouse: true,
+        mother: true,
+        maternalBrothers: 1,
+        maternalSisters: 1,
+        fullBrothers: 2,
+      },
+    },
+  },
+  {
+    id: 'ekderiyye',
+    title: 'Ekderiyye (27 Payda)',
+    subtitle: 'Koca + Anne + Dede + 1 Öz Kız Kardeş',
+    input: {
+      deceasedGender: 'female',
+      madhhabRule: 'cumhur',
+      estateAmount: 2700000,
+      funeralCost: 0,
+      debts: 0,
+      bequest: 0,
+      heirs: {
+        ...EMPTY_HEIRS,
+        hasSpouse: true,
+        mother: true,
+        grandfather: true,
+        fullSisters: 1,
+      },
+    },
+  },
+  {
+    id: 'dede-kardesler',
+    title: 'Dede ve Kardeşler',
+    subtitle: 'Hanefî (Hacb) vs. Cumhur (Mukâseme)',
+    input: {
+      deceasedGender: 'male',
+      madhhabRule: 'cumhur',
+      estateAmount: 900000,
+      funeralCost: 0,
+      debts: 0,
+      bequest: 0,
+      heirs: {
+        ...EMPTY_HEIRS,
+        grandfather: true,
+        fullBrothers: 2,
+      },
+    },
+  },
+  {
     id: 'avl-ornegi',
-    title: 'Avl Örneği (6 → 8)',
+    title: 'Avl (6 → 8)',
     subtitle: 'Koca + Anne + 2 Öz Kız Kardeş',
     input: {
       deceasedGender: 'female',
@@ -1184,42 +1854,6 @@ export const FERAIZ_PRESETS: FeraizPreset[] = [
         hasSpouse: true,
         mother: true,
         father: true,
-      },
-    },
-  },
-  {
-    id: 'dede-kardesler',
-    title: 'Dede ve Kardeşler',
-    subtitle: 'Hanefî (Hacb) vs. Cumhur (Mukâseme)',
-    input: {
-      deceasedGender: 'male',
-      madhhabRule: 'cumhur',
-      estateAmount: 900000,
-      funeralCost: 0,
-      debts: 0,
-      bequest: 0,
-      heirs: {
-        ...EMPTY_HEIRS,
-        grandfather: true,
-        fullBrothers: 2,
-      },
-    },
-  },
-  {
-    id: 'redd-ornegi',
-    title: 'Redd Örneği',
-    subtitle: 'Anne + Tek Kız (Asabesiz Artan Pay)',
-    input: {
-      deceasedGender: 'male',
-      madhhabRule: 'hanefi',
-      estateAmount: 400000,
-      funeralCost: 0,
-      debts: 0,
-      bequest: 0,
-      heirs: {
-        ...EMPTY_HEIRS,
-        mother: true,
-        daughters: 1,
       },
     },
   },
@@ -1259,7 +1893,8 @@ export const ASHAB_FERAIZ_REFERENCE: AshabFeraizRefRow[] = [
     heir: 'Anne (Ümm)',
     arabic: 'الأم',
     shares: '1/3 · 1/6 · Sülüs-i Bâkî',
-    conditions: 'Fürû veya 2+ kardeş varsa 1/6; yoksa 1/3; Ömeriyyeteyn’de kalanın 1/3’ü.',
+    conditions:
+      'Fürû veya 2+ kardeş (hacb edilseler bile) varsa 1/6; yoksa 1/3; Ömeriyyeteyn’de kalanın 1/3’ü.',
     evidence: 'Nisâ Sûresi, 4/11',
   },
   {
@@ -1277,31 +1912,51 @@ export const ASHAB_FERAIZ_REFERENCE: AshabFeraizRefRow[] = [
     evidence: 'Buhârî, Ferâiz, 12',
   },
   {
-    heir: 'Öz Kız Kardeş',
-    arabic: 'الأخت الشقيقة',
-    shares: '1/2 · 2/3 · Asabe',
-    conditions: 'Baba ve erkek fürû yoksa: tek 1/2, 2+ ise 2/3; kız çocukla asabe mea’l-gayr.',
+    heir: 'Öz Erkek Kardeş (Asabe)',
+    arabic: 'الأخ الشقيق',
+    shares: 'Asabe (2:1) · Müştereke',
+    conditions:
+      'Erkek fürû, baba (ve Hanefî’de dede) yoksa kalan terekeyi asabe olarak alır; Şâfiî/Mâlikî Müştereke’de 1/3’e ortak olur.',
     evidence: 'Nisâ Sûresi, 4/176',
   },
   {
-    heir: 'Baba Bir Kız Kardeş',
+    heir: 'Öz Kız Kardeş (5 Hâl)',
+    arabic: 'الأخت الشقيقة',
+    shares: '1/2 · 2/3 · Asabe · Ekderiyye',
+    conditions:
+      'Baba ve erkek fürû yoksa: tek 1/2, 2+ ise 2/3; öz erkekle asabe bi’l-gayr (1:2); kız çocukla asabe mea’l-gayr.',
+    evidence: 'Nisâ Sûresi, 4/176',
+  },
+  {
+    heir: 'Baba Bir Erkek Kardeş (Asabe)',
+    arabic: 'الأخ لأب',
+    shares: 'Asabe (2:1) · Ahü’l-Mübârek',
+    conditions:
+      'Öz erkek kardeş ve asabe öz kız kardeş yoksa kalanı alır; 2+ öz kız kardeş varken baba bir kız kardeşi düşmekten kurtarır.',
+    evidence: 'Nisâ Sûresi, 4/176',
+  },
+  {
+    heir: 'Baba Bir Kız Kardeş (6 Hâl)',
     arabic: 'الأخت لأب',
     shares: '1/2 · 2/3 · 1/6 · Asabe',
-    conditions: 'Öz erkek kardeş yoksa: tek öz kız kardeşin yanında 1/6; öz kardeş yoksa 1/2–2/3.',
+    conditions:
+      'Öz erkek kardeş yoksa: tek öz kız kardeşin yanında 1/6 tekmile; öz kardeş yoksa 1/2–2/3; baba bir erkekle 1:2 asabe; kızla asabe mea’l-gayr.',
     evidence: 'Nisâ Sûresi, 4/176',
   },
   {
-    heir: 'Anne Bir Kardeşler',
+    heir: 'Anne Bir Erkek & Kız Kardeş',
     arabic: 'الإخوة لأم',
-    shares: '1/6 veya 1/3 (Eşit)',
-    conditions: 'Fürû, baba ve dede yoksa: tek kişi 1/6, 2+ kişi 1/3’te erkek-kadın eşit paylaşır.',
+    shares: '1/6 veya 1/3 (1:1 Eşit)',
+    conditions:
+      'Fürû (kız dâhil), baba ve dede yoksa: tek kişi 1/6, 2+ kişi 1/3’te erkek–kadın tamamen eşit (1:1) paylaşır; öz kardeş onları hacbetmez.',
     evidence: 'Nisâ Sûresi, 4/12',
   },
   {
     heir: 'Sahih Dede',
     arabic: 'الجد الصحيح',
     shares: '1/6 · Asabe · Mukâseme',
-    conditions: 'Baba yoksa babanın yerine geçer; kardeşlerle ilişkide Hanefî (hacb) vs. Cumhur (mukâseme).',
+    conditions:
+      'Baba yoksa babanın yerine geçer; kardeşlerle ilişkide Hanefî (hacb) vs. Cumhur (mukâseme / muâdde / Ekderiyye).',
     evidence: 'İcmâ ve sahâbe tatbikatı',
   },
   {
@@ -1317,21 +1972,25 @@ export const TEREKE_TASFIYE_STEPS = [
   {
     step: '01',
     title: 'Techîz ve Tekfîn (Cenaze Masrafları)',
-    detail: 'Murisin vefatından defnine kadar örfe uygun ve israftan uzak zorunlu cenaze giderleri terekeden ilk sırada karşılanır.',
+    detail:
+      'Murisin vefatından defnine kadar örfe uygun ve israftan uzak zorunlu cenaze giderleri terekeden ilk sırada karşılanır.',
   },
   {
     step: '02',
     title: 'Borçların İfası (Kul ve Allah Hakları)',
-    detail: 'Rehinli alacaklar başta olmak üzere şahsî borçlar (ve Cumhur’a göre ödenmemiş zekât/keffâret borçları) terekeden eksiksiz ödenir.',
+    detail:
+      'Rehinli alacaklar başta olmak üzere şahsî borçlar (ve Cumhur’a göre ödenmemiş zekât/keffâret borçları) terekeden eksiksiz ödenir.',
   },
   {
     step: '03',
     title: 'Üçte Bir (1/3) Sınırında Vasiyetin Tenfizi',
-    detail: 'Borçlardan arta kalan net terekenin en fazla üçte biri (1/3) oranında yabancıya yapılan meşru vasiyetler yerine getirilir.',
+    detail:
+      'Borçlardan arta kalan net terekenin en fazla üçte biri (1/3) oranında yabancıya yapılan meşru vasiyetler yerine getirilir.',
   },
   {
     step: '04',
     title: 'Kalan Sâfî Terekenin Vârisler Arasında Taksimi',
-    detail: 'Önce Ashâbü’l-Ferâiz, ardından Asabe (yoksa Redd), hiçbirinin bulunmaması hâlinde Zevü’l-Erhâm sırasıyla miras paylaştırılır.',
+    detail:
+      'Önce Ashâbü’l-Ferâiz, ardından Asabe (yoksa Redd), hiçbirinin bulunmaması hâlinde Zevü’l-Erhâm sırasıyla miras paylaştırılır.',
   },
 ];

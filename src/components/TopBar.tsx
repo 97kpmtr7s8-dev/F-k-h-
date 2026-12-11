@@ -12,10 +12,13 @@ interface TopBarProps {
 
 const NAV_ITEMS: { id: NavSection; label: string }[] = [
   { id: 'meseleler', label: 'Meseleler' },
+  { id: 'mukayese', label: 'Mukayese' },
   { id: 'sahabe', label: 'Sahâbe' },
   { id: 'tabiin', label: 'Tâbiûn' },
   { id: 'furuat', label: 'Fürûât' },
   { id: 'miras', label: 'Miras' },
+  { id: 'zekat', label: 'Zekât' },
+  { id: 'hanimlar', label: 'Hanımlar' },
   { id: 'usul', label: 'Usûl' },
   { id: 'kaideler', label: 'Kaideler' },
   { id: 'kaynaklar', label: 'Kaynaklar' },
@@ -58,7 +61,7 @@ export function TopBar({
         {/* Zone 2: Concise single-line navigation links */}
         <nav
           aria-label="Ana gezinme"
-          className="hidden md:flex items-center gap-2.5 lg:gap-4 text-xs lg:text-[13px] font-medium text-[#57534E]"
+          className="hidden lg:flex items-center gap-2 xl:gap-3 text-xs font-medium text-[#57534E]"
         >
           {NAV_ITEMS.map((item, idx) => {
             const active =
@@ -84,7 +87,7 @@ export function TopBar({
                     }`}
                   />
                 </button>
-                {idx === 0 && (
+                {idx === 1 && (
                   <button
                     type="button"
                     onClick={handleIstisareNav}
@@ -94,7 +97,7 @@ export function TopBar({
                         : 'text-[#57534E] hover:text-[#1E3A5F]'
                     }`}
                   >
-                    İstişare Modu
+                    İstişare
                     <span
                       aria-hidden="true"
                       className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-[#1E3A5F] transition-opacity duration-150 ${
@@ -124,7 +127,7 @@ export function TopBar({
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Menüyü kapat' : 'Menüyü aç'}
             aria-expanded={mobileOpen}
-            className="md:hidden inline-flex items-center justify-center w-10 h-10 text-[#1C1917] hover:bg-[#F1EDE4] rounded-md transition-colors cursor-pointer"
+            className="lg:hidden inline-flex items-center justify-center w-10 h-10 text-[#1C1917] hover:bg-[#F1EDE4] rounded-md transition-colors cursor-pointer"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -135,7 +138,7 @@ export function TopBar({
       {mobileOpen && (
         <nav
           aria-label="Mobil gezinme"
-          className="md:hidden border-t border-[#E3DDD1] bg-[#F9F7F2] px-5 py-3 flex flex-col gap-1"
+          className="lg:hidden border-t border-[#E3DDD1] bg-[#F9F7F2] px-5 py-3 flex flex-col gap-1"
         >
           {NAV_ITEMS.map((item, idx) => {
             const active =
@@ -155,7 +158,7 @@ export function TopBar({
                 >
                   {item.label}
                 </button>
-                {idx === 0 && (
+                {idx === 1 && (
                   <button
                     type="button"
                     onClick={handleIstisareNav}

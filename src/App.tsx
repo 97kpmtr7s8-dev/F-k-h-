@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import { DefterimView } from './components/DefterimView';
 import { FuruatView } from './components/FuruatView';
 import { OPEN_TERIMLER_SOZLUGU_EVENT } from './components/GlossaryText';
+import { HanimlaraOzelView } from './components/HanimlaraOzelView';
 import { KaidelerView } from './components/KaidelerView';
 import { KaynaklarView, type KaynaklarSubTab } from './components/KaynaklarView';
 import { MeseleDetailView } from './components/MeseleDetailView';
 import { MeselelerView } from './components/MeselelerView';
 import { MirasHukukuView } from './components/MirasHukukuView';
+import { MukayeseliFikihView } from './components/MukayeseliFikihView';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { SahabeGorusleriView } from './components/SahabeGorusleriView';
 import { TabiinView } from './components/TabiinView';
 import { TopBar } from './components/TopBar';
 import { UsulView, type UsulSubTab } from './components/UsulView';
+import { ZekatHesaplayiciView } from './components/ZekatHesaplayiciView';
 import type { ComparativeTopicId } from './data/comparativeResearchFramework';
 import type { ContemporaryCaseId } from './data/contemporaryFiqhModel';
 import { FIQH_MESELELER } from './data/meseleler';
@@ -179,6 +182,9 @@ export default function App() {
       setSelectedKaynaklarSubTab(null);
       setSelectedTermId(null);
     }
+    if (section !== 'mukayese') {
+      setHighlightedComparisonIssueId(null);
+    }
   };
 
   const handleOpenTerimlerSozlugu = (termId?: string) => {
@@ -247,10 +253,9 @@ export default function App() {
   const handleOpenMezhepKarsilastir = (issueId?: string) => {
     setSelectedMesele(null);
     setIstisareModeActive(false);
-    setActiveSection('meseleler');
-    setCatalogTab('mezhep-karsilastir');
+    setActiveSection('mukayese');
     setHighlightedComparisonIssueId(issueId ?? null);
-    setScrollToCatalogSignal((n) => n + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenIntraDispute = (disputeId: string) => {
@@ -454,6 +459,22 @@ export default function App() {
             />
           ))}
 
+        {activeSection === 'mukayese' && (
+          <MukayeseliFikihView
+            initialIssueId={highlightedComparisonIssueId}
+            onOpenMesele={handleOpenMesele}
+            onOpenMeseleInIstisare={handleOpenIstisareMode}
+            onSaveComparisonNote={(title, domain, citationRef, content) =>
+              handleAddNote({
+                title,
+                domain,
+                citationRef,
+                content,
+              })
+            }
+          />
+        )}
+
         {activeSection === 'sahabe' && (
           <SahabeGorusleriView
             initialSahabeId={selectedSahabeId}
@@ -519,6 +540,37 @@ export default function App() {
               handleAddNote({
                 title,
                 domain: 'Miras Hukuku',
+                citationRef,
+                content,
+              })
+            }
+          />
+        )}
+
+        {activeSection === 'zekat' && (
+          <ZekatHesaplayiciView
+            bookmarkedMeseleIds={bookmarkedMeseleIds}
+            onToggleMeseleBookmark={handleToggleMeseleBookmark}
+            onSelectMesele={handleOpenMesele}
+            onOpenMeseleInIstisare={handleOpenIstisareMode}
+            onSaveZekatNote={(title, citationRef, content) =>
+              handleAddNote({
+                title,
+                domain: 'İbadet',
+                citationRef,
+                content,
+              })
+            }
+          />
+        )}
+
+        {activeSection === 'hanimlar' && (
+          <HanimlaraOzelView
+            onNavigateSection={handleSelectSection}
+            onSaveHanimlarNote={(title, citationRef, content) =>
+              handleAddNote({
+                title,
+                domain: 'İbadet',
                 citationRef,
                 content,
               })
@@ -619,6 +671,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => handleSelectSection('mukayese')}
+              className="hover:text-[#14532D] transition-colors cursor-pointer"
+            >
+              Mukayeseli Fıkıh
+            </button>
+            <button
+              type="button"
               onClick={() => handleSelectSection('sahabe')}
               className="hover:text-[#14532D] transition-colors cursor-pointer"
             >
@@ -644,6 +703,20 @@ export default function App() {
               className="hover:text-[#14532D] transition-colors cursor-pointer"
             >
               Miras Hukuku
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectSection('zekat')}
+              className="hover:text-[#14532D] transition-colors cursor-pointer"
+            >
+              Zekât Hesaplama
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectSection('hanimlar')}
+              className="hover:text-[#14532D] transition-colors cursor-pointer"
+            >
+              Hanımlara Özel (Hanefî)
             </button>
             <button
               type="button"

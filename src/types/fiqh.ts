@@ -10,10 +10,13 @@ export type FiqhDomain =
 
 export type NavSection =
   | 'meseleler'
+  | 'mukayese'
   | 'sahabe'
   | 'tabiin'
   | 'furuat'
   | 'miras'
+  | 'zekat'
+  | 'hanimlar'
   | 'usul'
   | 'kaideler'
   | 'kaynaklar'

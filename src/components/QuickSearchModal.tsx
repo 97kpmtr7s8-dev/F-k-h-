@@ -4,6 +4,7 @@ import { CLASSICAL_WORKS } from '../data/libraryAndGlossary';
 import { resolveSourceCategory } from '../data/primarySourcesCatalog';
 import { FURUAT_KITABLARI } from '../data/furuatData';
 import { INDEPENDENT_SCHOLARS } from '../data/farkliAlimler';
+import { HANIMLAR_HANEFI_FATWAS } from '../data/hanimlarHanefiFikhi';
 import { FIQH_MESELELER } from '../data/meseleler';
 import {
   COMPARATIVE_TOPIC_DOSSIERS,
@@ -61,6 +62,8 @@ interface SearchHit {
   id: string;
   category:
     | 'Mezhep Karşılaştırma'
+    | 'Zekât Hesaplama'
+    | 'Hanımlara Özel (Hanefî)'
     | 'Fıkhî Kavram Haritası'
     | 'Mukayeseli İhtilaf Haritası'
     | 'Veritabanı Şeması'
@@ -153,14 +156,18 @@ export function QuickSearchModal({
         'zeydi'.includes(q) ||
         'zeydî'.includes(q) ||
         'ibazi'.includes(q) ||
-        'ibâzî'.includes(q))
+        'ibâzî'.includes(q) ||
+        'mukayeseli'.includes(q) ||
+        'benzerlik'.includes(q) ||
+        'ayrışma'.includes(q) ||
+        'yakınlık'.includes(q))
     ) {
       hits.push({
         id: 'mezhep-karsilastir-shortcut',
         category: 'Mezhep Karşılaştırma',
-        title: `Mezhep Karşılaştırma Masası · 8 Mezhep (${MULTI_SCHOOL_ISSUES.length} Mesele) ve 200 Mesele Matrisi`,
+        title: `Mukayeseli Fıkıh Modülü · Dört Mezhep & 8 Ekol Benzerlik ve Ayrışma Analizi`,
         subtitle:
-          'Hanefî, Şâfiî, Mâlikî, Hanbelî, Zâhirî, Ca’ferî, Zeydî ve İbâzî ekollerini tablo, kart ve ikili kıyas modunda inceleyin.',
+          'Hanefî, Şâfiî, Mâlikî, Hanbelî ile Zâhirî, Ca’ferî, Zeydî ve İbâzî ekollerinin ortak noktaları, ayrışma sebepleri ve yakınlık matrisi.',
         onSelect: () => {
           onOpenMezhepKarsilastir();
           onClose();
@@ -185,6 +192,90 @@ export function QuickSearchModal({
             subtitle: `${issue.domain} — ${issue.corePivot}`,
             onSelect: () => {
               onOpenMezhepKarsilastir(issue.id);
+              onClose();
+            },
+          });
+        }
+      }
+    }
+
+    if (
+      !q ||
+      'zekat'.includes(q) ||
+      'zekât'.includes(q) ||
+      'nisap'.includes(q) ||
+      'nisâb'.includes(q) ||
+      'altın'.includes(q) ||
+      'altin'.includes(q) ||
+      'gümüş'.includes(q) ||
+      'gumus'.includes(q) ||
+      'ziynet'.includes(q) ||
+      'ticaret malı'.includes(q) ||
+      'borç'.includes(q)
+    ) {
+      hits.push({
+        id: 'zekat-hesaplayici-shortcut',
+        category: 'Zekât Hesaplama',
+        title: 'Dört Mezhebe Göre Zekât Hesaplama · Altın, Gümüş, Ticaret Malları ve Borçlar',
+        subtitle:
+          'Hanefî, Şâfiî, Mâlikî ve Hanbelî mezheplerinin nisap, ziynet, damm ve borç mahsubu kurallarıyla canlı zekât kıyası.',
+        onSelect: () => {
+          onNavigateSection('zekat');
+          onClose();
+        },
+      });
+    }
+
+    if (
+      !q ||
+      'hanım'.includes(q) ||
+      'hanim'.includes(q) ||
+      'hanımlar'.includes(q) ||
+      'hanimlar'.includes(q) ||
+      'kadın'.includes(q) ||
+      'kadin'.includes(q) ||
+      'hayız'.includes(q) ||
+      'hayiz'.includes(q) ||
+      'âdet'.includes(q) ||
+      'adet'.includes(q) ||
+      'nifas'.includes(q) ||
+      'nifâs'.includes(q) ||
+      'lohusa'.includes(q) ||
+      'istihaze'.includes(q) ||
+      'istihâze'.includes(q) ||
+      'iddet'.includes(q) ||
+      'mehir'.includes(q) ||
+      'nafaka'.includes(q) ||
+      'gusül'.includes(q) ||
+      'oje'.includes(q)
+    ) {
+      hits.push({
+        id: 'hanimlar-hanefi-shortcut',
+        category: 'Hanımlara Özel (Hanefî)',
+        title: `Hanımlara Özel Hanefî Fıkhı · Özel Hâller, Hesaplayıcı, Haklar & ${HANIMLAR_HANEFI_FATWAS.length} Mesele`,
+        subtitle:
+          'Yalnızca Hanefî mezhebine göre hayız/nifâs/istihâze cetveli, canlı hesaplayıcı, mehir-nafaka hakları ve soru-cevap rehberi.',
+        onSelect: () => {
+          onNavigateSection('hanimlar');
+          onClose();
+        },
+      });
+    }
+
+    if (q) {
+      for (const fatwa of HANIMLAR_HANEFI_FATWAS) {
+        const hay =
+          `${fatwa.code} ${fatwa.question} ${fatwa.hanefiVerdict} ${fatwa.shortAnswer} ${fatwa.categoryLabel}`.toLocaleLowerCase(
+            'tr',
+          );
+        if (hay.includes(q)) {
+          hits.push({
+            id: `hnf-${fatwa.id}`,
+            category: 'Hanımlara Özel (Hanefî)',
+            title: `${fatwa.code} · ${fatwa.question}`,
+            subtitle: `Hanefî Hükmü: ${fatwa.hanefiVerdict}`,
+            onSelect: () => {
+              onNavigateSection('hanimlar');
               onClose();
             },
           });
